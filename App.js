@@ -1,0 +1,801 @@
+
+import React,{useEffect,useState} from 'react';
+import {
+SafeAreaView,ScrollView,View,Text,TextInput,TouchableOpacity,
+Alert,ActivityIndicator,StyleSheet,Linking
+} from 'react-native';
+import {createClient} from '@supabase/supabase-js';
+
+const db=createClient(
+'https://scnebeuxsjxcymzzfeul.supabase.co',
+'sb_publishable_5ffyKJpHI-U7RV0VvVPkLw_GFxQkN49'
+);
+
+const STATUS={
+pending:'قيد الانتظار',
+confirmed:'تم التأكيد',
+completed:'مكتمل',
+cancelled:'ملغي'
+};
+
+const money=n=>Number(n||0).toFixed(2)+' ريال';
+
+export default function App(){
+const [session,setSession]=useState(null);
+const [starting,setStarting]=useState(true);
+const [email,setEmail]=useState('');
+const [password,setPassword]=useState('');
+const [fullName,setFullName]=useState('');
+const [phone,setPhone]=useState('');
+const [register,setRegister]=useState(false);
+const [busy,setBusy]=useState(false);
+
+const [profile,setProfile]=useState(null);
+const [admin,setAdmin]=useState(false);
+const [page,setPage]=useState('home');
+
+const [categories,setCategories]=useState([]);
+const [products,setProducts]=useState([]);
+const [variants,setVariants]=useState([]);
+const [category,setCategory]=useState('all');
+
+const [cart,setCart]=useState([]);
+const [redeem,setRedeem]=useState(false);
+const [orders,setOrders]=useState([]);
+const [adminOrders,setAdminOrders]=useState([]);
+const [paymentId,setPaymentId]=useState(null);
+
+useEffect(()=>{
+let mounted=true;
+db.auth.getSession().then(({data})=>{
+if(mounted){
+setSession(data.session);
+setStarting(false);
+}
+});
+const {data}=db.auth.onAuthStateChange((e,v)=>setSession(v));
+return()=>{
+mounted=false;
+data.subscription.unsubscribe();
+};
+},[]);
+
+useEffect(()=>{
+if(session?.user){
+loadProfile();
+loadMenu();
+loadOrders();
+}else{
+setProfile(null);
+setAdmin(false);
+}
+},[session?.user?.id]);
+
+async function loadProfile(){
+if(!session?.user?.id)return;
+const {data,error}=await db.from('profiles')
+.select('id,full_name,phone,points')
+.eq('id',session.user.id).maybeSingle();
+
+if(error)Alert.alert('الحساب',error.message);
+else setProfile(data);
+
+const r=await db.rpc('is_app_admin');
+setAdmin(!r.error&&!!r.data);
+}
+
+async function loadMenu(){
+const [c,p,v]=await Promise.all([
+db.from('categories').select('*').eq('is_active',true).order('sort_order'),
+db.from('products').select('*').eq('is_available',true).order('sort_order'),
+db.from('product_variants').select('*').eq('is_available',true).order('sort_order')
+]);
+if(c.error)Alert.alert('الأقسام',c.error.message);
+if(p.error)Alert.alert('المنتجات',p.error.message);
+if(v.error)Alert.alert('الأحجام',v.error.message);
+setCategories(c.data||[]);
+setProducts(p.data||[]);
+setVariants(v.data||[]);
+}
+
+async function loadOrders(){
+if(!session?.user?.id)return;
+const {data,error}=await db.from('orders').select('*')
+.eq('customer_id',session.user.id)
+.order('pending',{ascending:false});
+if(error)Alert.alert('الطلبات',error.message);
+else setOrders(data||[]);
+}
+
+async function loadAdminOrders(){
+setBusy(true);
+const {data,error}=await db.rpc('admin_list_orders');
+setBusy(false);
+if(error)Alert.alert('الإدارة',error.message);
+else setAdminOrders(Array.isArray(data)?data:[]);
+}
+
+async function authenticate(){
+if(!email.trim()||!password)
+return Alert.alert('تنبيه','اكتب البريد الإلكتروني وكلمة المرور');
+if(register&&!fullName.trim())
+return Alert.alert('تنبيه','اكتب الاسم بالكامل');
+
+setBusy(true);
+let r;
+if(register){
+r=await db.auth.signUp({
+email:email.trim(),
+password,
+options:{data:{full_name:fullName.trim(),phone:phone.trim()}}
+});
+}else{
+r=await db.auth.signInWithPassword({
+email:email.trim(),password
+});
+}
+setBusy(false);
+
+if(r.error)Alert.alert('خطأ',r.error.message);
+else if(register&&!r.data.session)
+Alert.alert('تم التسجيل','راجع بريدك الإلكتروني لتأكيد الحساب.');
+else Alert.alert('تم','تمت العملية بنجاح.');
+}
+
+async function logout(){
+await db.auth.signOut();
+setCart([]);
+setPage('home');
+}
+
+function addProduct(p,v){
+const key=p.id+':'+(v?.id||'base');
+setCart(old=>{
+const f=old.find(x=>x.key===key);
+if(f)return old.map(x=>x.key===key?
+{...x,quantity:x.quantity+1}:x);
+return [...old,{
+key,
+product_id:p.id,
+variant_id:v?.id||null,
+name:p.name,
+variant_name:v?.name||'',
+unit_price:Number(v?.price??p.price),
+quantity:1
+}];
+});
+Alert.alert('تم','تمت إضافة المنتج للسلة');
+}
+
+function changeQuantity(key,n){
+setCart(old=>old.map(x=>x.key===key?
+{...x,quantity:x.quantity+n}:x)
+.filter(x=>x.quantity>0));
+}
+
+const subtotal=cart.reduce((a,x)=>a+x.unit_price*x.quantity,0);
+const canRedeem=Number(profile?.points||0)>=500&&subtotal>=25;
+const discount=redeem&&canRedeem?25:0;
+const total=Math.max(0,subtotal-discount);
+
+async function submitOrder(){
+if(!cart.length)return Alert.alert('تنبيه','السلة فارغة');
+if(redeem&&!canRedeem)
+return Alert.alert('المكافأة','تحتاج 500 نقطة وإجمالي 25 ريال على الأقل');
+
+setBusy(true);
+const {data,error}=await db.rpc('create_customer_order_with_reward',{
+p_items:cart.map(x=>({
+product_id:x.product_id,
+variant_id:x.variant_id,
+quantity:x.quantity
+})),
+p_redeem_reward:!!redeem
+});
+setBusy(false);
+
+if(error)return Alert.alert('تعذر إنشاء الطلب',error.message);
+
+const r=Array.isArray(data)?data[0]:data;
+setCart([]);
+setRedeem(false);
+await loadProfile();
+await loadOrders();
+
+Alert.alert(
+'تم إرسال الطلب',
+'رقم الطلب: '+(r?.order_id||'تم الإنشاء')+
+'\nالإجمالي: '+money(r?.total_amount??total)
+);
+setPage('orders');
+}
+
+async function updateStatus(o,st){
+const id=o.order_id||o.id;
+if(!id)return;
+
+setBusy(true);
+const {data,error}=await db.rpc('admin_update_order_status',{
+p_order_id:id,
+p_new_status:st
+});
+setBusy(false);
+
+if(error)Alert.alert('خطأ',error.message);
+else if(data===false)Alert.alert('تنبيه','لم يتم تغيير الحالة');
+else{
+await loadAdminOrders();
+Alert.alert('تم','تم تحديث حالة الطلب');
+}
+}
+
+async function executePayment(o){
+const id=o.order_id||o.id;
+if(!id)return Alert.alert('خطأ','رقم الطلب غير موجود');
+if(o.status!=='completed')
+return Alert.alert('تنبيه','يجب أن يكون الطلب مكتملًا أولًا');
+if(o.payment_status==='paid'){
+setPaymentId(null);
+return Alert.alert('تنبيه','هذا الطلب مدفوع بالفعل');
+}
+
+setBusy(true);
+const {data,error}=await db.rpc('admin_confirm_order_payment',{
+p_order_id:id
+});
+setBusy(false);
+
+if(error)return Alert.alert('تعذر تأكيد الدفع',error.message);
+if(data===false)return Alert.alert('تنبيه','لم يتم تأكيد الدفع');
+
+setPaymentId(null);
+await loadAdminOrders();
+await loadOrders();
+await loadProfile();
+
+Alert.alert('تم بنجاح','تم تأكيد استلام المبلغ. تم تحديث النقاط تلقائيًا.');
+}
+
+function productCard(p){
+const opts=variants.filter(v=>v.product_id===p.id);
+return(
+<View key={p.id} style={s.productCard}>
+<View style={s.productTop}>
+<Text style={s.product}>{p.name}</Text>
+<Text style={s.productIcon}>🥘</Text>
+</View>
+{!!p.description&&<Text style={s.muted}>{p.description}</Text>}
+{opts.length?
+opts.map(v=>(
+<View key={v.id} style={s.priceRow}>
+<View>
+<Text style={s.variant}>{v.name}</Text>
+<Text style={s.price}>{money(v.price)}</Text>
+</View>
+<TouchableOpacity style={s.addButton}
+onPress={()=>addProduct(p,v)}>
+<Text style={s.white}>+ أضف</Text>
+</TouchableOpacity>
+</View>
+)):
+<View style={s.priceRow}>
+<Text style={s.price}>{money(p.price)}</Text>
+<TouchableOpacity style={s.addButton}
+onPress={()=>addProduct(p,null)}>
+<Text style={s.white}>+ أضف للسلة</Text>
+</TouchableOpacity>
+</View>
+}
+</View>
+);
+}
+
+function orderCard(o,isAdmin=false){
+const id=o.order_id||o.id;
+const confirming=paymentId===String(id);
+
+return(
+<View key={String(id)} style={s.orderCard}>
+<View style={s.orderHead}>
+<Text style={s.orderNumber}>طلب #{String(id).slice(0,8)}</Text>
+<Text style={s.orderIcon}>🧾</Text>
+</View>
+
+{isAdmin&&
+<Text style={s.muted}>العميل: {o.customer_name||o.customer_id||''}</Text>}
+{isAdmin&&o.customer_phone&&
+<Text style={s.muted}>الجوال: {o.customer_phone}</Text>}
+
+<View style={s.orderLine}>
+<Text style={s.muted}>الإجمالي</Text>
+<Text style={s.price}>{money(o.total_amount)}</Text>
+</View>
+<View style={s.orderLine}>
+<Text style={s.muted}>حالة الطلب</Text>
+<Text style={s.status}>{STATUS[o.status]||o.status}</Text>
+</View>
+<View style={s.orderLine}>
+<Text style={s.muted}>حالة الدفع</Text>
+<Text style={o.payment_status==='paid'?s.paid:s.unpaid}>
+{o.payment_status==='paid'?'مدفوع':'غير مدفوع'}
+</Text>
+</View>
+
+{Number(o.discount_amount||0)>0&&
+<Text style={s.discountText}>
+الخصم: {money(o.discount_amount)} - {o.redeemed_points} نقطة
+</Text>}
+
+{isAdmin&&
+<View style={s.adminActions}>
+<Text style={s.sectionLabel}>تحديث حالة الطلب</Text>
+<View style={s.wrap}>
+{Object.keys(STATUS).map(st=>(
+<TouchableOpacity key={st}
+style={[s.statusButton,o.status===st&&s.statusSelected]}
+disabled={busy||o.status===st}
+onPress={()=>updateStatus(o,st)}>
+<Text style={s.white}>{STATUS[st]}</Text>
+</TouchableOpacity>
+))}
+</View>
+</View>}
+
+{isAdmin&&o.status==='completed'&&o.payment_status!=='paid'&&
+<View style={s.confirmBox}>
+{!confirming?
+<TouchableOpacity style={s.pay}
+disabled={busy}
+onPress={()=>setPaymentId(String(id))}>
+<Text style={s.white}>تأكيد استلام المبلغ</Text>
+</TouchableOpacity>:
+<>
+<Text style={s.confirmTitle}>هل استلمت المبلغ فعليًا من العميل؟</Text>
+<View style={s.wrap}>
+<TouchableOpacity style={s.cancel}
+onPress={()=>setPaymentId(null)}>
+<Text style={s.white}>رجوع</Text>
+</TouchableOpacity>
+<TouchableOpacity style={s.pay}
+disabled={busy}
+onPress={()=>executePayment(o)}>
+{busy?<ActivityIndicator color="#fff"/>:
+<Text style={s.white}>تأكيد استلام المبلغ</Text>}
+</TouchableOpacity>
+</View>
+</>}
+</View>}
+</View>
+);
+}
+
+if(starting){
+return(
+<SafeAreaView style={s.center}>
+<ActivityIndicator size="large" color="#9b5b2c"/>
+<Text style={s.muted}>جاري تجهيز التطبيق...</Text>
+</SafeAreaView>
+);
+}
+
+if(!session){
+return(
+<SafeAreaView style={s.safe}>
+<ScrollView contentContainerStyle={s.auth}>
+<View style={s.authLogo}>
+<Text style={s.logo}>فطيرك مشلتت</Text>
+<Text style={s.tagline}>طعم يفتح النفس ❤️</Text>
+</View>
+<View style={s.authCard}>
+<Text style={s.authTitle}>{register?'إنشاء حساب جديد':'أهلاً بك من جديد'}</Text>
+<Text style={s.muted}>اطلب واستمتع بمكافآتك</Text>
+
+{register&&<>
+<TextInput style={s.input} placeholder="الاسم بالكامل"
+value={fullName} onChangeText={setFullName}/>
+<TextInput style={s.input} placeholder="رقم الجوال"
+value={phone} onChangeText={setPhone}
+keyboardType="phone-pad"/>
+</>}
+
+<TextInput style={s.input} placeholder="البريد الإلكتروني"
+value={email} onChangeText={setEmail}
+autoCapitalize="none" keyboardType="email-address"/>
+<TextInput style={s.input} placeholder="كلمة المرور"
+value={password} onChangeText={setPassword}
+secureTextEntry/>
+
+<TouchableOpacity style={s.mainButton}
+onPress={authenticate} disabled={busy}>
+{busy?<ActivityIndicator color="#fff"/>:
+<Text style={s.white}>{register?'إنشاء حساب':'تسجيل الدخول'}</Text>}
+</TouchableOpacity>
+
+<TouchableOpacity onPress={()=>setRegister(!register)}>
+<Text style={s.link}>
+{register?'لدي حساب بالفعل':'إنشاء حساب جديد'}
+</Text>
+</TouchableOpacity>
+</View>
+</ScrollView>
+</SafeAreaView>
+);
+}
+
+const visibleProducts=products.filter(p=>
+category==='all'||p.category_id===category
+);
+
+return(
+<SafeAreaView style={s.safe}>
+<View style={s.header}>
+<View>
+<Text style={s.logo}>فطيرك مشلتت</Text>
+<Text style={s.tagline}>أهلاً بيك ❤️</Text>
+</View>
+<View style={s.pointsBox}>
+<Text style={s.points}>{Number(profile?.points||0)}</Text>
+<Text style={s.pointsLabel}>نقطة</Text>
+</View>
+</View>
+
+<ScrollView horizontal showsHorizontalScrollIndicator={false}
+style={s.nav}>
+{[
+['home','الرئيسية'],
+['menu','المنيو'],
+['cart','السلة'],
+['rewards','المكافآت'],
+['orders','طلباتي']
+].concat(admin?[['admin','الإدارة']]:[]).map(x=>(
+<TouchableOpacity key={x[0]}
+style={[s.navItem,page===x[0]&&s.active]}
+onPress={()=>{
+setPage(x[0]);
+if(x[0]==='admin')loadAdminOrders();
+}}>
+<Text style={[s.navText,page===x[0]&&s.activeText]}>{x[1]}</Text>
+</TouchableOpacity>
+))}
+</ScrollView>
+
+<ScrollView contentContainerStyle={s.content}
+showsVerticalScrollIndicator={false}>
+
+{page==='home'&&
+<>
+<View style={s.heroCard}>
+<Text style={s.heroSmall}>أهلاً بك في</Text>
+<Text style={s.heroTitle}>فطيرك مشلتت</Text>
+<Text style={s.heroText}>أشهى الفطائر والمخبوزات بطعم تحبه</Text>
+<TouchableOpacity style={s.heroButton}
+onPress={()=>setPage('menu')}>
+<Text style={s.heroButtonText}>تصفح المنيو ←</Text>
+</TouchableOpacity>
+</View>
+
+<View style={s.infoCard}>
+<Text style={s.infoIcon}>🎁</Text>
+<View style={{flex:1}}>
+<Text style={s.infoTitle}>برنامج المكافآت</Text>
+<Text style={s.infoText}>كل ريال تدفعه = نقطة واحدة</Text>
+<Text style={s.infoText}>اجمع 500 نقطة واحصل على خصم 25 ريال</Text>
+</View>
+</View>
+
+<View style={s.infoCard}>
+<Text style={s.infoIcon}>🛍️</Text>
+<View style={{flex:1}}>
+<Text style={s.infoTitle}>استلام من المطعم</Text>
+<Text style={s.infoText}>اطلب من التطبيق واستلم طلبك من المطعم.</Text>
+</View>
+</View>
+
+<TouchableOpacity style={s.socialButton}
+onPress={()=>Linking.openURL('https://www.tiktok.com/@faterkmshaltit')}>
+<Text style={s.white}>تابعنا على تيك توك</Text>
+</TouchableOpacity>
+</>
+}
+
+{page==='menu'&&
+<>
+<Text style={s.heading}>اختار اللي نفسك فيه 🥘</Text>
+<ScrollView horizontal showsHorizontalScrollIndicator={false}
+style={s.categories}>
+<TouchableOpacity
+style={[s.chip,category==='all'&&s.chipActive]}
+onPress={()=>setCategory('all')}>
+<Text style={s.chipText}>الكل</Text>
+</TouchableOpacity>
+{categories.map(c=>(
+<TouchableOpacity key={c.id}
+style={[s.chip,category===c.id&&s.chipActive]}
+onPress={()=>setCategory(c.id)}>
+<Text style={s.chipText}>{c.name}</Text>
+</TouchableOpacity>
+))}
+</ScrollView>
+<Text style={s.sectionTitle}>المنتجات</Text>
+{visibleProducts.length?
+visibleProducts.map(productCard):
+<Text style={s.empty}>لا توجد منتجات متاحة حاليًا.</Text>}
+</>
+}
+
+{page==='cart'&&
+<>
+<Text style={s.heading}>سلة الطلب 🛒</Text>
+{cart.length?
+cart.map(x=>(
+<View key={x.key} style={s.cartCard}>
+<Text style={s.product}>{x.name}</Text>
+{!!x.variant_name&&<Text style={s.muted}>{x.variant_name}</Text>}
+<Text style={s.price}>{money(x.unit_price)} × {x.quantity}</Text>
+<View style={s.quantityRow}>
+<TouchableOpacity style={s.quantityButton}
+onPress={()=>changeQuantity(x.key,1)}>
+<Text style={s.white}>+</Text>
+</TouchableOpacity>
+<Text style={s.quantity}>{x.quantity}</Text>
+<TouchableOpacity style={s.quantityButton}
+onPress={()=>changeQuantity(x.key,-1)}>
+<Text style={s.white}>−</Text>
+</TouchableOpacity>
+</View>
+</View>
+)):
+<Text style={s.empty}>السلة فارغة. تصفح المنيو وأضف منتجاتك.</Text>
+}
+
+<View style={s.totalCard}>
+<Text style={s.totalLine}>المجموع: {money(subtotal)}</Text>
+<Text style={s.totalLine}>الخصم: {money(discount)}</Text>
+<View style={s.totalDivider}/>
+<Text style={s.totalFinal}>الإجمالي: {money(total)}</Text>
+</View>
+
+{canRedeem&&
+<TouchableOpacity
+style={[s.rewardButton,redeem&&s.rewardActive]}
+onPress={()=>setRedeem(!redeem)}>
+<Text style={s.white}>
+{redeem?'إلغاء استخدام المكافأة':'استخدم 500 نقطة وخصم 25 ريال'}
+</Text>
+</TouchableOpacity>
+}
+
+<Text style={s.pickupNote}>📍 الطلب للاستلام من المطعم</Text>
+
+<TouchableOpacity style={s.mainButton}
+onPress={submitOrder}
+disabled={busy||!cart.length}>
+{busy?<ActivityIndicator color="#fff"/>:
+<Text style={s.white}>تأكيد وإرسال الطلب</Text>}
+</TouchableOpacity>
+</>
+}
+
+{page==='rewards'&&
+<View style={s.rewardCard}>
+<Text style={s.rewardEmoji}>🎁</Text>
+<Text style={s.heading}>مكافآتك</Text>
+<Text style={s.bigPoints}>{Number(profile?.points||0)}</Text>
+<Text style={s.pointsLabel}>نقطة في رصيدك</Text>
+<View style={s.rewardRule}>
+<Text style={s.infoTitle}>كيف تجمع النقاط؟</Text>
+<Text style={s.infoText}>كل ريال مدفوع يمنحك نقطة واحدة.</Text>
+</View>
+<View style={s.rewardRule}>
+<Text style={s.infoTitle}>مكافأتك</Text>
+<Text style={s.infoText}>500 نقطة = خصم 25 ريال على طلب جديد.</Text>
+</View>
+<Text style={s.muted}>تضاف النقاط بعد اكتمال الطلب وتأكيد الدفع.</Text>
+</View>
+}
+
+{page==='orders'&&
+<>
+<Text style={s.heading}>طلباتي 📦</Text>
+<TouchableOpacity onPress={loadOrders}>
+<Text style={s.link}>تحديث الطلبات ↻</Text>
+</TouchableOpacity>
+{orders.length?orders.map(o=>orderCard(o)):
+<Text style={s.empty}>لا توجد طلبات حتى الآن.</Text>}
+</>
+}
+
+{page==='admin'&&admin&&
+<>
+<Text style={s.heading}>إدارة الطلبات</Text>
+<TouchableOpacity onPress={loadAdminOrders}>
+<Text style={s.link}>تحديث الطلبات ↻</Text>
+</TouchableOpacity>
+{adminOrders.length?adminOrders.map(o=>orderCard(o,true)):
+<Text style={s.empty}>لا توجد طلبات حاليًا.</Text>}
+</>
+}
+
+<TouchableOpacity style={s.logout} onPress={logout}>
+<Text style={s.red}>تسجيل الخروج</Text>
+</TouchableOpacity>
+
+</ScrollView>
+</SafeAreaView>
+);
+}
+
+const s=StyleSheet.create({
+safe:{flex:1,backgroundColor:'#f8f4ee'},
+center:{flex:1,justifyContent:'center',alignItems:'center'},
+auth:{flexGrow:1,justifyContent:'center',padding:20},
+content:{padding:15,paddingBottom:40},
+
+header:{
+backgroundColor:'#fff',
+paddingHorizontal:18,paddingVertical:13,
+flexDirection:'row',justifyContent:'space-between',
+alignItems:'center',
+borderBottomWidth:1,borderColor:'#eee2d5'
+},
+logo:{fontSize:24,color:'#85451f',fontWeight:'bold'},
+tagline:{fontSize:12,color:'#a87950',marginTop:3},
+pointsBox:{
+backgroundColor:'#f4e5d3',paddingHorizontal:15,
+paddingVertical:7,borderRadius:12,alignItems:'center'
+},
+points:{fontSize:20,color:'#85451f',fontWeight:'bold'},
+pointsLabel:{fontSize:12,color:'#8a6448'},
+
+nav:{backgroundColor:'#fff',maxHeight:53},
+navItem:{paddingHorizontal:15,paddingVertical:14,marginHorizontal:3,borderRadius:10},
+navText:{color:'#684b36',fontWeight:'600'},
+active:{backgroundColor:'#85451f'},
+activeText:{color:'#fff'},
+
+heroCard:{
+backgroundColor:'#85451f',padding:24,
+borderRadius:18,marginBottom:14,
+alignItems:'center'
+},
+heroSmall:{color:'#f2d9bd',fontSize:15},
+heroTitle:{color:'#fff',fontSize:29,fontWeight:'bold',marginVertical:7},
+heroText:{color:'#f8e9d8',fontSize:14,textAlign:'center'},
+heroButton:{
+backgroundColor:'#f1d5b5',paddingVertical:12,
+paddingHorizontal:25,borderRadius:10,marginTop:17
+},
+heroButtonText:{color:'#713c1e',fontWeight:'bold',fontSize:15},
+
+infoCard:{
+backgroundColor:'#fff',padding:15,borderRadius:14,
+marginVertical:6,flexDirection:'row',alignItems:'center',
+borderWidth:1,borderColor:'#eee3d7'
+},
+infoIcon:{fontSize:27,marginRight:13},
+infoTitle:{fontSize:16,fontWeight:'bold',color:'#85451f',marginBottom:4},
+infoText:{fontSize:13,color:'#65584c',marginVertical:2},
+socialButton:{
+backgroundColor:'#30251f',padding:14,
+borderRadius:11,alignItems:'center',marginTop:12
+},
+
+heading:{fontSize:22,fontWeight:'bold',color:'#85451f',marginVertical:13},
+sectionTitle:{fontSize:18,fontWeight:'bold',color:'#56351f',marginTop:12,marginBottom:5},
+categories:{maxHeight:52,marginBottom:8},
+chip:{backgroundColor:'#ead9c6',paddingHorizontal:15,paddingVertical:11,borderRadius:20,marginRight:7},
+chipActive:{backgroundColor:'#85451f'},
+chipText:{color:'#583c28',fontWeight:'600'},
+productCard:{
+backgroundColor:'#fff',padding:15,marginVertical:7,
+borderRadius:14,borderWidth:1,borderColor:'#eee4da'
+},
+productTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+product:{fontSize:17,fontWeight:'bold',color:'#422b1c',marginBottom:7},
+productIcon:{fontSize:22},
+muted:{color:'#766d65',fontSize:14,marginVertical:4},
+priceRow:{
+flexDirection:'row',justifyContent:'space-between',
+alignItems:'center',marginTop:10,paddingTop:9,
+borderTopWidth:1,borderColor:'#f0e8df'
+},
+variant:{fontSize:14,color:'#6b5542'},
+price:{fontSize:16,fontWeight:'bold',color:'#85451f'},
+addButton:{backgroundColor:'#85451f',paddingVertical:9,paddingHorizontal:16,borderRadius:9},
+
+cartCard:{
+backgroundColor:'#fff',padding:15,marginVertical:6,
+borderRadius:13,borderWidth:1,borderColor:'#eee3d7'
+},
+quantityRow:{flexDirection:'row',alignItems:'center',marginTop:10},
+quantityButton:{
+backgroundColor:'#85451f',width:36,height:34,
+borderRadius:8,alignItems:'center',justifyContent:'center'
+},
+quantity:{fontSize:17,fontWeight:'bold',marginHorizontal:18,color:'#422b1c'},
+totalCard:{
+backgroundColor:'#fff',padding:17,borderRadius:14,
+marginVertical:12,borderWidth:1,borderColor:'#eadbca'
+},
+totalLine:{fontSize:15,color:'#625448',marginVertical:5},
+totalDivider:{height:1,backgroundColor:'#eadbca',marginVertical:8},
+totalFinal:{fontSize:21,fontWeight:'bold',color:'#85451f'},
+rewardButton:{
+backgroundColor:'#b47a36',padding:14,
+borderRadius:10,alignItems:'center',marginVertical:6
+},
+rewardActive:{backgroundColor:'#777'},
+pickupNote:{
+textAlign:'center',color:'#85451f',
+fontWeight:'bold',padding:10
+},
+mainButton:{
+backgroundColor:'#85451f',padding:15,
+borderRadius:11,alignItems:'center',marginVertical:8
+},
+
+rewardCard:{
+backgroundColor:'#fff',padding:20,borderRadius:16,
+alignItems:'center',marginTop:10
+},
+rewardEmoji:{fontSize:42,marginBottom:8},
+bigPoints:{fontSize:38,fontWeight:'bold',color:'#85451f',marginTop:10},
+rewardRule:{
+backgroundColor:'#f8f1e9',padding:14,
+borderRadius:11,width:'100%',marginTop:12
+},
+
+orderCard:{
+backgroundColor:'#fff',padding:15,marginVertical:8,
+borderRadius:14,borderWidth:1,borderColor:'#eadfd3'
+},
+orderHead:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+orderNumber:{fontSize:17,fontWeight:'bold',color:'#85451f'},
+orderIcon:{fontSize:22},
+orderLine:{
+flexDirection:'row',justifyContent:'space-between',
+alignItems:'center',marginTop:9
+},
+status:{fontWeight:'bold',color:'#85451f'},
+paid:{fontWeight:'bold',color:'#287a45'},
+unpaid:{fontWeight:'bold',color:'#b36b23'},
+discountText:{color:'#287a45',fontWeight:'bold',marginTop:9},
+adminActions:{marginTop:12,borderTopWidth:1,borderColor:'#eee3d7',paddingTop:10},
+sectionLabel:{fontWeight:'bold',color:'#68452c'},
+wrap:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',marginTop:8},
+statusButton:{
+backgroundColor:'#85451f',paddingVertical:9,
+paddingHorizontal:11,borderRadius:8,margin:3
+},
+statusSelected:{backgroundColor:'#777'},
+confirmBox:{
+backgroundColor:'#f8f1e9',borderWidth:1,
+borderColor:'#e4d0b9',padding:12,borderRadius:11,marginTop:12
+},
+confirmTitle:{fontSize:15,fontWeight:'bold',color:'#85451f',marginBottom:8},
+pay:{
+backgroundColor:'#287a45',padding:13,
+borderRadius:9,alignItems:'center',margin:4,flexGrow:1
+},
+cancel:{
+backgroundColor:'#777',padding:13,
+borderRadius:9,alignItems:'center',margin:4
+},
+
+authLogo:{alignItems:'center',marginBottom:25},
+authCard:{
+backgroundColor:'#fff',padding:20,borderRadius:17,
+borderWidth:1,borderColor:'#eadfd3'
+},
+authTitle:{fontSize:22,fontWeight:'bold',color:'#85451f',marginBottom:5},
+input:{
+backgroundColor:'#faf8f5',borderWidth:1,
+borderColor:'#e6d9cb',padding:14,borderRadius:10,
+marginVertical:7,textAlign:'right',color:'#38291e'
+},
+link:{color:'#85451f',fontWeight:'bold',textAlign:'center',padding:13},
+empty:{color:'#766d65',textAlign:'center',padding:25,backgroundColor:'#fff',borderRadius:12,marginVertical:10},
+logout:{padding:15,alignItems:'center',marginTop:15},
+red:{color:'#b3261e',fontWeight:'bold'},
+white:{color:'#fff',fontWeight:'bold',textAlign:'center'}
+});
