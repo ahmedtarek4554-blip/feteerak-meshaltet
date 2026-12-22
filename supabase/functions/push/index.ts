@@ -43,7 +43,7 @@ Deno.serve(async (req: Request) => {
 
     const tokens = (rows || [])
       .map((row: { expo_push_token: string }) => row.expo_push_token)
-      .filter((token: string) => typeof token === "string" && token.startsWith("ExponentPushToken["));
+      .filter((token: string) => typeof token === "string" && (token.startsWith("ExponentPushToken[") || token.startsWith("ExpoPushToken[")));
 
     if (!tokens.length) {
       return Response.json({ sent: 0, reason: "No admin devices registered" }, { headers: corsHeaders });
