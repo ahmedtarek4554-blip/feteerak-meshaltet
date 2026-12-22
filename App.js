@@ -1,14 +1,25 @@
 import React,{useEffect,useState} from 'react';
 import {
 SafeAreaView,ScrollView,View,Text,TextInput,TouchableOpacity,
-Alert,ActivityIndicator,StyleSheet,Linking
+Alert,ActivityIndicator,StyleSheet,Linking,Platform
 } from 'react-native';
 import {createClient} from '@supabase/supabase-js';
+import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 
 const db=createClient(
 'https://scnebeuxsjxcymzzfeul.supabase.co',
 'sb_publishable_5ffyKJpHI-U7RV0VvVPkLw_GFxQkN49'
 );
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false
+  })
+});
 
 const STATUS={
 pending:'قيد الانتظار',
@@ -81,6 +92,42 @@ if(payload.new)setProfile(old=>({...old,...payload.new}));
 .subscribe();
 return()=>{db.removeChannel(channel);};
 },[session?.user?.id]);
+
+useEffect(()=>{
+const userId=session?.user?.id;
+if(!userId||!admin||Platform.OS==='web')return;
+let cancelled=false;
+(async()=>{
+try{
+if(Platform.OS==='android'){
+await Notifications.setNotificationChannelAsync('orders',{
+name:'طلبات جديدة',
+importance:Notifications.AndroidImportance.MAX,
+sound:'default'
+});
+}
+let permission=await Notifications.getPermissionsAsync();
+if(permission.status!=='granted'){
+permission=await Notifications.requestPermissionsAsync();
+}
+if(permission.status!=='granted')return;
+const projectId=Constants.easConfig?.projectId||
+Constants.expoConfig?.extra?.eas?.projectId;
+if(!projectId)throw new Error('معرّف مشروع الإشعارات غير موجود');
+const tokenResult=await Notifications.getExpoPushTokenAsync({projectId});
+if(cancelled)return;
+const {error}=await db.from('admin_push_tokens').upsert({
+user_id:userId,
+expo_push_token:tokenResult.data,
+updated_at:new Date().toISOString()
+},{onConflict:'user_id'});
+if(error)throw error;
+}catch(error){
+console.warn('تعذر تسجيل إشعارات الإدارة:',error?.message||error);
+}
+})();
+return()=>{cancelled=true;};
+},[admin,session?.user?.id]);
 
 async function loadProfile(){
 if(!session?.user?.id)return;
