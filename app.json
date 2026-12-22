@@ -2,10 +2,16 @@
   "expo": {
     "name": "فطيرك مشلتت",
     "slug": "feteerak-meshaltet",
+    "owner": "ahmedtarek4554",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./icon.png",
     "userInterfaceStyle": "light",
+    "extra": {
+      "eas": {
+        "projectId": "04248714-4602-410b-b86e-d6f6326d32ec"
+      }
+    },
     "ios": {
       "supportsTablet": true
     },
