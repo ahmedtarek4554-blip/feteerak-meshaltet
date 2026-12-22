@@ -43,6 +43,7 @@ const [redeem,setRedeem]=useState(false);
 const [orders,setOrders]=useState([]);
 const [adminOrders,setAdminOrders]=useState([]);
 const [paymentId,setPaymentId]=useState(null);
+const [customerNote,setCustomerNote]=useState('');
 
 useEffect(()=>{
 let mounted=true;
@@ -68,6 +69,17 @@ loadOrders();
 setProfile(null);
 setAdmin(false);
 }
+},[session?.user?.id]);
+
+useEffect(()=>{
+const userId=session?.user?.id;
+if(!userId)return;
+const channel=db.channel('profile-points-'+userId)
+.on('postgres_changes',{event:'UPDATE',schema:'public',table:'profiles',filter:'id=eq.'+userId},payload=>{
+if(payload.new)setProfile(old=>({...old,...payload.new}));
+})
+.subscribe();
+return()=>{db.removeChannel(channel);};
 },[session?.user?.id]);
 
 async function loadProfile(){
@@ -108,7 +120,7 @@ else setOrders(data||[]);
 
 async function loadAdminOrders(){
 setBusy(true);
-const {data,error}=await db.rpc('admin_list_orders');
+const {data,error}=await db.rpc('admin_list_orders_with_note');
 setBusy(false);
 if(error)Alert.alert('الإدارة',error.message);
 else setAdminOrders(Array.isArray(data)?data:[]);
@@ -189,13 +201,14 @@ if(redeem&&!canRedeem)
 return Alert.alert('المكافأة','تحتاج 500 نقطة وإجمالي 25 ريال على الأقل');
 
 setBusy(true);
-const {data,error}=await db.rpc('create_customer_order_with_reward',{
+const {data,error}=await db.rpc('create_customer_order_with_reward_and_note',{
 p_items:cart.map(x=>({
 product_id:x.product_id,
 variant_id:x.variant_id,
 quantity:x.quantity
 })),
-p_redeem_reward:!!redeem
+p_redeem_reward:!!redeem,
+p_customer_note:customerNote.trim()||null
 });
 setBusy(false);
 
@@ -204,6 +217,7 @@ if(error)return Alert.alert('تعذر إنشاء الطلب',error.message);
 const r=Array.isArray(data)?data[0]:data;
 setCart([]);
 setRedeem(false);
+setCustomerNote('');
 await loadProfile();
 await loadOrders();
 
@@ -310,6 +324,8 @@ return(
 <Text style={s.muted}>العميل: {o.customer_name||o.customer_id||''}</Text>}
 {isAdmin&&o.customer_phone&&
 <Text style={s.muted}>الجوال: {o.customer_phone}</Text>}
+{isAdmin&&!!o.customer_note&&
+<View style={s.customerNoteBox}><Text style={s.sectionLabel}>ملاحظة العميل</Text><Text style={s.muted}>{o.customer_note}</Text></View>}
 
 <View style={s.orderLine}>
 <Text style={s.muted}>الإجمالي</Text>
@@ -496,8 +512,16 @@ onPress={()=>setPage('menu')}>
 </View>
 </View>
 
-<TouchableOpacity style={s.socialButton}
-onPress={()=>Linking.openURL('https://www.tiktok.com/@faterkmshaltit')}>
+<TouchableOpacity style={s.socialButton} onPress={()=>Linking.openURL('https://wa.me/966538655462')}>
+<Text style={s.white}>تواصل معنا واتساب</Text>
+</TouchableOpacity>
+<TouchableOpacity style={s.socialButton} onPress={()=>Linking.openURL('https://www.facebook.com/share/1Fe2EuWBYk/')}>
+<Text style={s.white}>صفحتنا على فيسبوك</Text>
+</TouchableOpacity>
+<TouchableOpacity style={s.socialButton} onPress={()=>Linking.openURL('https://maps.app.goo.gl/d8G7tvcafdQpYYHz6')}>
+<Text style={s.white}>موقع المطعم على خرائط جوجل</Text>
+</TouchableOpacity>
+<TouchableOpacity style={s.socialButton} onPress={()=>Linking.openURL('https://www.tiktok.com/@faterkmshaltit')}>
 <Text style={s.white}>تابعنا على تيك توك</Text>
 </TouchableOpacity>
 </>
@@ -570,6 +594,15 @@ onPress={()=>setRedeem(!redeem)}>
 </TouchableOpacity>
 }
 
+<TextInput
+style={[s.input,s.noteInput]}
+placeholder="ملاحظات على الطلب (اختياري)"
+value={customerNote}
+onChangeText={setCustomerNote}
+multiline
+maxLength={500}
+textAlignVertical="top"
+/>
 <Text style={s.pickupNote}>📍 الطلب للاستلام من المطعم</Text>
 
 <TouchableOpacity style={s.mainButton}
@@ -684,6 +717,8 @@ socialButton:{
 backgroundColor:'#30251f',padding:14,
 borderRadius:11,alignItems:'center',marginTop:12
 },
+noteInput:{minHeight:90,marginTop:10},
+customerNoteBox:{backgroundColor:'#f8f1e9',padding:11,borderRadius:9,marginTop:10},
 
 heading:{fontSize:22,fontWeight:'bold',color:'#85451f',marginVertical:13},
 sectionTitle:{fontSize:18,fontWeight:'bold',color:'#56351f',marginTop:12,marginBottom:5},
