@@ -1,4 +1,3 @@
-
 import React,{useEffect,useState} from 'react';
 import {
 SafeAreaView,ScrollView,View,Text,TextInput,TouchableOpacity,
@@ -127,7 +126,13 @@ if(register){
 r=await db.auth.signUp({
 email:email.trim(),
 password,
-options:{data:{full_name:fullName.trim(),phone:phone.trim()}}
+options:{
+data:{
+full_name:fullName.trim(),
+phone:phone.trim()
+},
+emailRedirectTo:'https://feteerak-meshaltet-app.netlify.app'
+}
 });
 }else{
 r=await db.auth.signInWithPassword({
