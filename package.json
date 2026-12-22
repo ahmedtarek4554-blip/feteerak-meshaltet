@@ -8,7 +8,9 @@
     "react-native": "0.85.3",
     "@expo/vector-icons": "^15.0.2",
     "react-native-paper": "4.9.2",
-    "@supabase/supabase-js": "2.49.1"
+    "@supabase/supabase-js": "2.49.1",
+    "expo-notifications": "~56.0.26",
+    "expo-constants": "~56.0.27"
   },
   "scripts": {
     "start": "expo start",
