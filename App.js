@@ -48,6 +48,8 @@ const [categories,setCategories]=useState([]);
 const [products,setProducts]=useState([]);
 const [variants,setVariants]=useState([]);
 const [category,setCategory]=useState('all');
+const [searchText,setSearchText]=useState('');
+const [favorites,setFavorites]=useState([]);
 
 const [cart,setCart]=useState([]);
 const [redeem,setRedeem]=useState(false);
@@ -206,6 +208,10 @@ setCart([]);
 setPage('home');
 }
 
+function toggleFavorite(id){
+setFavorites(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
+}
+
 function addProduct(p,v){
 const key=p.id+':'+(v?.id||'base');
 setCart(old=>{
@@ -318,11 +324,15 @@ Alert.alert('تم بنجاح','تم تأكيد استلام المبلغ. تم �
 
 function productCard(p){
 const opts=variants.filter(v=>v.product_id===p.id);
+const favorite=favorites.includes(p.id);
 return(
 <View key={p.id} style={s.productCard}>
 <View style={s.productTop}>
 <Text style={s.product}>{p.name}</Text>
+<View style={s.productActions}>
+<TouchableOpacity onPress={()=>toggleFavorite(p.id)} style={s.favoriteButton}><Text style={s.favoriteIcon}>{favorite?'♥':'♡'}</Text></TouchableOpacity>
 <Text style={s.productIcon}>🥘</Text>
+</View>
 </View>
 {!!p.description&&<Text style={s.muted}>{p.description}</Text>}
 {opts.length?
@@ -484,9 +494,7 @@ onPress={authenticate} disabled={busy}>
 );
 }
 
-const visibleProducts=products.filter(p=>
-category==='all'||p.category_id===category
-);
+const visibleProducts=products.filter(p=>(category==='all'||p.category_id===category)&&(!searchText.trim()||String(p.name||'').toLowerCase().includes(searchText.trim().toLowerCase())));
 
 return(
 <SafeAreaView style={s.safe}>
@@ -508,7 +516,8 @@ style={s.nav}>
 ['menu','المنيو'],
 ['cart','السلة'],
 ['rewards','المكافآت'],
-['orders','طلباتي']
+['orders','طلباتي'],
+['favorites','المفضلة']
 ].concat(admin?[['admin','الإدارة']]:[]).map(x=>(
 <TouchableOpacity key={x[0]}
 style={[s.navItem,page===x[0]&&s.active]}
@@ -571,6 +580,7 @@ onPress={()=>setPage('menu')}>
 {page==='menu'&&
 <>
 <Text style={s.heading}>اختار اللي نفسك فيه 🥘</Text>
+<TextInput style={s.searchInput} placeholder="ابحث عن فطير أو بيتزا أو مشروب..." value={searchText} onChangeText={setSearchText}/>
 <ScrollView horizontal showsHorizontalScrollIndicator={false}
 style={s.categories}>
 <TouchableOpacity
@@ -677,6 +687,13 @@ disabled={busy||!cart.length}>
 </View>
 }
 
+{page==='favorites'&&
+<>
+<Text style={s.heading}>أصنافي المفضلة ♥</Text>
+{products.filter(p=>favorites.includes(p.id)).length?products.filter(p=>favorites.includes(p.id)).map(productCard):<Text style={s.empty}>لم تضف أي صنف للمفضلة بعد.</Text>}
+</>
+}
+
 {page==='orders'&&
 <>
 <Text style={s.heading}>طلباتي 📦</Text>
@@ -780,6 +797,10 @@ borderRadius:14,borderWidth:1,borderColor:'#eee4da'
 productTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
 product:{fontSize:17,fontWeight:'bold',color:'#422b1c',marginBottom:7},
 productIcon:{fontSize:22},
+productActions:{flexDirection:'row',alignItems:'center'},
+favoriteButton:{paddingHorizontal:8,paddingVertical:2},
+favoriteIcon:{fontSize:25,color:'#b3261e'},
+searchInput:{backgroundColor:'#fff',borderWidth:1,borderColor:'#e6d9cb',padding:13,borderRadius:11,marginBottom:10,textAlign:'right',color:'#38291e'},
 muted:{color:'#766d65',fontSize:14,marginVertical:4},
 priceRow:{
 flexDirection:'row',justifyContent:'space-between',
