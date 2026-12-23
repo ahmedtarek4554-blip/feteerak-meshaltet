@@ -574,7 +574,8 @@ style={s.nav}>
 ['cart','السلة'],
 ['rewards','المكافآت'],
 ['orders','طلباتي'],
-['favorites','المفضلة']
+['favorites','المفضلة'],
+['offers','العروض']
 ].concat(admin?[['admin','الإدارة']]:[]).map(x=>(
 <TouchableOpacity key={x[0]}
 style={[s.navItem,page===x[0]&&s.active]}
@@ -751,6 +752,26 @@ disabled={busy||!cart.length}>
 </>
 }
 
+{page==='offers'&&
+<>
+<Text style={s.heading}>العروض والمكافآت 🎁</Text>
+<View style={s.offerCard}>
+<Text style={s.offerBadge}>عرض برنامج الولاء</Text>
+<Text style={s.offerTitle}>خصم 25 ريال</Text>
+<Text style={s.offerDescription}>اجمع 500 نقطة واستبدلها بخصم 25 ريال على طلبك التالي.</Text>
+<View style={s.offerPointsRow}>
+<Text style={s.offerPoints}>{Number(profile?.points||0)} نقطة</Text>
+<Text style={s.offerRemaining}>{Math.max(0,500-Number(profile?.points||0))} نقطة متبقية</Text>
+</View>
+<View style={s.offerTrack}><View style={[s.offerProgress,{width:Math.min(100,Number(profile?.points||0)/5)+'%'}]}/></View>
+<TouchableOpacity style={s.mainButton} onPress={()=>setPage('rewards')}>
+<Text style={s.white}>تفاصيل المكافآت</Text>
+</TouchableOpacity>
+</View>
+<Text style={s.muted}>تُحتسب النقاط بعد اكتمال الطلب وتأكيد استلام المبلغ.</Text>
+</>
+}
+
 {page==='orders'&&
 <>
 <Text style={s.heading}>طلباتي 📦</Text>
@@ -911,6 +932,15 @@ backgroundColor:'#f8f1e9',padding:14,
 borderRadius:11,width:'100%',marginTop:12
 },
 
+offerCard:{backgroundColor:'#fff',padding:18,borderRadius:16,borderWidth:1,borderColor:'#e8d5bf',marginTop:8},
+offerBadge:{alignSelf:'flex-start',backgroundColor:'#f4e5d3',color:'#85451f',paddingHorizontal:11,paddingVertical:6,borderRadius:15,fontWeight:'bold',overflow:'hidden'},
+offerTitle:{fontSize:27,fontWeight:'bold',color:'#85451f',marginTop:13},
+offerDescription:{fontSize:14,color:'#65584c',lineHeight:23,marginTop:6},
+offerPointsRow:{flexDirection:'row',justifyContent:'space-between',marginTop:18},
+offerPoints:{fontSize:16,fontWeight:'bold',color:'#287a45'},
+offerRemaining:{fontSize:13,color:'#766d65'},
+offerTrack:{height:9,backgroundColor:'#eee3d7',borderRadius:8,overflow:'hidden',marginTop:9},
+offerProgress:{height:9,backgroundColor:'#b47a36',borderRadius:8},
 trackingBox:{backgroundColor:'#fbf7f1',padding:12,borderRadius:10,marginTop:12,borderWidth:1,borderColor:'#eadbca'},
 trackingSteps:{flexDirection:'row',justifyContent:'space-between',marginTop:12},
 trackingStep:{flex:1,alignItems:'center'},
