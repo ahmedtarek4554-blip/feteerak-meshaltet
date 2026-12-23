@@ -26,6 +26,15 @@
     },
     "web": {
       "favicon": "./favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#85451f",
+          "defaultChannel": "orders"
+        }
+      ]
+    ]
   }
 }
