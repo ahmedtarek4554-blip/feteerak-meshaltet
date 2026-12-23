@@ -224,7 +224,12 @@ if(error)Alert.alert('الإدارة',error.message);
 else {
 const rows=Array.isArray(data)?data:[];
 setAdminOrders(rows);
-setNotifications(rows.map(o=>({id:String(o.order_id||o.id),title:'طلب عميل جديد / '+(STATUS[o.status]||o.status),body:'طلب رقم '+String(o.order_id||o.id).slice(0,8)+' • '+money(o.total_amount),created_at:o.order_date||new Date().toISOString(),read:true})));
+const history=rows.map(o=>({id:String(o.order_id||o.id),title:'طلب عميل / '+(STATUS[o.status]||o.status),body:'طلب رقم '+String(o.order_id||o.id).slice(0,8)+' • '+money(o.total_amount),created_at:o.order_date||new Date().toISOString(),read:true}));
+setNotifications(old=>{
+const unread=old.filter(n=>!n.read);
+const merged=[...unread,...history.filter(h=>!unread.some(n=>n.id===h.id))];
+return merged.slice(0,50);
+});
 }
 }
 
@@ -402,7 +407,13 @@ Alert.alert('تم بنجاح','تم تأكيد استلام المبلغ. تم �
 function productCard(p){
 const opts=variants.filter(v=>v.product_id===p.id);
 const favorite=favorites.includes(p.id);
-const foodImage=/بيتزا|pizza/i.test(p.name)?'https://images.unsplash.com/photo-1579751626657-72bc17010498?w=900&auto=format&fit=crop&q=80':/كريب|crepe/i.test(p.name)?'https://images.unsplash.com/photo-1519676867240-f03562e64548?w=900&auto=format&fit=crop&q=80':'https://images.unsplash.com/photo-1601050690597-df0568f70950?w=900&auto=format&fit=crop&q=80';
+const productName=String(p.name||'');
+const foodImage=/بيتزا|pizza/i.test(productName)?'https://images.unsplash.com/photo-1579751626657-72bc17010498?w=900&auto=format&fit=crop&q=80':
+/كريب|crepe/i.test(productName)?'https://images.unsplash.com/photo-1519676867240-f03562e64548?w=900&auto=format&fit=crop&q=80':
+/عصير|مشروب|قهوة|شاي/i.test(productName)?'https://images.unsplash.com/photo-1544145945-f90425340c7e?w=900&auto=format&fit=crop&q=80':
+/برجر|burger|ساندوتش/i.test(productName)?'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=900&auto=format&fit=crop&q=80':
+/فطير|مشلتت|عسل|قشطة|حلو/i.test(productName)?'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=900&auto=format&fit=crop&q=80':
+'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=900&auto=format&fit=crop&q=80';
 return(
 <View key={p.id} style={s.productCard}>
 <Image source={{uri:foodImage}} style={s.productImage}/>
@@ -541,9 +552,12 @@ onPress={()=>executePayment(o)}>
 
 if(starting){
 return(
-<SafeAreaView style={s.center}>
-<ActivityIndicator size="large" color="#9b5b2c"/>
-<Text style={s.muted}>جاري تجهيز التطبيق...</Text>
+<SafeAreaView style={[s.center,{backgroundColor:'#3b2118'}]}>
+<Image source={{uri:'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=1200&auto=format&fit=crop&q=85'}} style={{width:'88%',height:300,borderRadius:28,marginBottom:22}} resizeMode="cover"/>
+<Text style={{fontSize:30,fontWeight:'900',color:'#f4d28a'}}>فطيرك مشلتت</Text>
+<Text style={{fontSize:15,color:'#f7ead6',marginTop:8}}>طعم أصيل… ومذاق يستاهل التجربة</Text>
+<ActivityIndicator size="large" color="#d9a441" style={{marginTop:24}}/>
+<Text style={{color:'#f7ead6',marginTop:10}}>جاري تجهيز التطبيق...</Text>
 </SafeAreaView>
 );
 }
