@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {
-SafeAreaView,ScrollView,View,Text,TextInput,TouchableOpacity,
+SafeAreaView,ScrollView,View,Text,TextInput,TouchableOpacity,Image,
 Alert,ActivityIndicator,StyleSheet,Linking
 } from 'react-native';
 import {createClient} from '@supabase/supabase-js';
@@ -57,6 +57,8 @@ const [orders,setOrders]=useState([]);
 const [adminOrders,setAdminOrders]=useState([]);
 const [paymentId,setPaymentId]=useState(null);
 const [customerNote,setCustomerNote]=useState('');
+const [notifications,setNotifications]=useState([]);
+const [unreadNotifications,setUnreadNotifications]=useState(0);
 
 useEffect(()=>{
 let mounted=true;
@@ -83,6 +85,30 @@ setProfile(null);
 setAdmin(false);
 }
 },[session?.user?.id]);
+
+useEffect(()=>{
+const userId=session?.user?.id;
+if(!userId||!admin)return;
+const channel=db.channel('admin-new-orders-'+userId)
+.on('postgres_changes',{event:'INSERT',schema:'public',table:'orders'},async payload=>{
+const order=payload.new||{};
+const note={id:String(order.id||Date.now()),title:'طلب جديد وصل! 🎉',body:'وصلك طلب جديد من أحد العملاء.',created_at:new Date().toISOString(),read:false};
+setNotifications(old=>[note,...old].slice(0,50));
+setUnreadNotifications(n=>n+1);
+try{await Notifications.scheduleNotificationAsync({content:{title:note.title,body:note.body,sound:true,data:{page:'admin',orderId:order.id}},trigger:null});}catch(e){console.warn('تعذر عرض إشعار الطلب:',e?.message||e);}
+await loadAdminOrders();
+})
+.subscribe();
+return()=>{db.removeChannel(channel);};
+},[session?.user?.id,admin]);
+
+useEffect(()=>{
+const subscription=Notifications.addNotificationResponseReceivedListener(response=>{
+const data=response.notification.request.content.data||{};
+if(data.page==='admin'&&admin){setPage('admin');loadAdminOrders();}
+});
+return()=>subscription.remove();
+},[admin]);
 
 useEffect(()=>{
 const userId=session?.user?.id;
@@ -363,8 +389,10 @@ Alert.alert('تم بنجاح','تم تأكيد استلام المبلغ. تم �
 function productCard(p){
 const opts=variants.filter(v=>v.product_id===p.id);
 const favorite=favorites.includes(p.id);
+const foodImage=/بيتزا|pizza/i.test(p.name)?'https://images.unsplash.com/photo-1579751626657-72bc17010498?w=900&auto=format&fit=crop&q=80':/كريب|crepe/i.test(p.name)?'https://images.unsplash.com/photo-1519676867240-f03562e64548?w=900&auto=format&fit=crop&q=80':'https://images.unsplash.com/photo-1601050690597-df0568f70950?w=900&auto=format&fit=crop&q=80';
 return(
 <View key={p.id} style={s.productCard}>
+<Image source={{uri:foodImage}} style={s.productImage}/>
 <View style={s.productTop}>
 <Text style={s.product}>{p.name}</Text>
 <View style={s.productActions}>
@@ -560,9 +588,15 @@ return(
 <Text style={s.logo}>فطيرك مشلتت</Text>
 <Text style={s.tagline}>أهلاً بيك ❤️</Text>
 </View>
+<View style={s.headerActions}>
+<TouchableOpacity style={s.bellButton} onPress={()=>{setPage('notifications');setUnreadNotifications(0);setNotifications(old=>old.map(n=>({...n,read:true})));}}>
+<Text style={s.bellIcon}>🔔</Text>
+{unreadNotifications>0&&<View style={s.bellBadge}><Text style={s.bellBadgeText}>{Math.min(99,unreadNotifications)}</Text></View>}
+</TouchableOpacity>
 <View style={s.pointsBox}>
 <Text style={s.points}>{Number(profile?.points||0)}</Text>
 <Text style={s.pointsLabel}>نقطة</Text>
+</View>
 </View>
 </View>
 
@@ -575,7 +609,8 @@ style={s.nav}>
 ['rewards','المكافآت'],
 ['orders','طلباتي'],
 ['favorites','المفضلة'],
-['offers','العروض']
+['offers','العروض'],
+['notifications','الإشعارات']
 ].concat(admin?[['admin','الإدارة']]:[]).map(x=>(
 <TouchableOpacity key={x[0]}
 style={[s.navItem,page===x[0]&&s.active]}
@@ -594,13 +629,16 @@ showsVerticalScrollIndicator={false}>
 {page==='home'&&
 <>
 <View style={s.heroCard}>
+<Image source={{uri:'https://images.unsplash.com/photo-1601050690597-df0568f70950?w=1200&auto=format&fit=crop&q=85'}} style={s.heroImage}/>
+<View style={s.heroOverlay}>
 <Text style={s.heroSmall}>أهلاً بك في</Text>
 <Text style={s.heroTitle}>فطيرك مشلتت</Text>
-<Text style={s.heroText}>أشهى الفطائر والمخبوزات بطعم تحبه</Text>
+<Text style={s.heroText}>فطائر طازجة… ومذاق يستاهل التجربة</Text>
 <TouchableOpacity style={s.heroButton}
 onPress={()=>setPage('menu')}>
 <Text style={s.heroButtonText}>تصفح المنيو ←</Text>
 </TouchableOpacity>
+</View>
 </View>
 
 <View style={s.infoCard}>
@@ -727,6 +765,22 @@ disabled={busy||!cart.length}>
 </>
 }
 
+{page==='notifications'&&
+<>
+<View style={s.notificationHeadingRow}>
+<Text style={s.heading}>الإشعارات</Text>
+<TouchableOpacity onPress={()=>{setNotifications(old=>old.map(n=>({...n,read:true})));setUnreadNotifications(0);}}><Text style={s.link}>تحديد الكل كمقروء</Text></TouchableOpacity>
+</View>
+{notifications.length?notifications.map(n=>(
+<TouchableOpacity key={n.id} style={[s.notificationCard,!n.read&&s.notificationUnread]} onPress={()=>{if(admin){setPage('admin');loadAdminOrders();}}}>
+<Text style={s.notificationTitle}>{n.title}</Text>
+<Text style={s.notificationBody}>{n.body}</Text>
+<Text style={s.notificationDate}>{new Date(n.created_at).toLocaleString('ar-SA')}</Text>
+</TouchableOpacity>
+)):<View style={s.emptyNotification}><Text style={s.empty}>لا توجد إشعارات جديدة حاليًا.</Text><Text style={s.muted}>ستظهر هنا تنبيهات الطلبات وتحديثات حسابك.</Text></View>}
+</>
+}
+
 {page==='rewards'&&
 <View style={s.rewardCard}>
 <Text style={s.rewardEmoji}>🎁</Text>
@@ -742,6 +796,8 @@ disabled={busy||!cart.length}>
 <Text style={s.infoText}>500 نقطة = خصم 25 ريال على طلب جديد.</Text>
 </View>
 <Text style={s.muted}>تضاف النقاط بعد اكتمال الطلب وتأكيد الدفع.</Text>
+<TouchableOpacity style={s.mainButton} onPress={()=>setPage('menu')}><Text style={s.white}>ابدأ الطلب واستبدل 500 نقطة</Text></TouchableOpacity>
+<Text style={s.rewardHint}>بعد إضافة منتجات بقيمة 25 ريال أو أكثر، فعّل الخصم من السلة.</Text>
 </View>
 }
 
@@ -804,53 +860,40 @@ disabled={busy||!cart.length}>
 }
 
 const s=StyleSheet.create({
-safe:{flex:1,backgroundColor:'#f8f4ee'},
+safe:{flex:1,backgroundColor:'#f4eee5'},
 center:{flex:1,justifyContent:'center',alignItems:'center'},
 auth:{flexGrow:1,justifyContent:'center',padding:20},
 content:{padding:16,paddingBottom:48},
 
 
-header:{
-backgroundColor:'#fff',
-paddingHorizontal:18,paddingVertical:13,
-flexDirection:'row',justifyContent:'space-between',
-alignItems:'center',
-borderBottomWidth:1,borderColor:'#eee2d5'
-},
-logo:{fontSize:24,color:'#85451f',fontWeight:'bold'},
-tagline:{fontSize:12,color:'#a87950',marginTop:3},
-pointsBox:{
-backgroundColor:'#f4e5d3',paddingHorizontal:15,
-paddingVertical:7,borderRadius:12,alignItems:'center'
-},
-points:{fontSize:20,color:'#85451f',fontWeight:'bold'},
-pointsLabel:{fontSize:12,color:'#8a6448'},
+header:{backgroundColor:'#2f1d16',paddingHorizontal:18,paddingVertical:14,flexDirection:'row',justifyContent:'space-between',alignItems:'center',borderBottomWidth:1,borderColor:'#62402d'},
+headerActions:{flexDirection:'row',alignItems:'center',gap:10},
+bellButton:{width:42,height:42,borderRadius:14,backgroundColor:'#523629',alignItems:'center',justifyContent:'center'},
+bellIcon:{fontSize:20},
+bellBadge:{position:'absolute',top:-3,right:-3,minWidth:18,height:18,borderRadius:9,backgroundColor:'#d49a4b',alignItems:'center',justifyContent:'center',paddingHorizontal:3},
+bellBadgeText:{color:'#2f1d16',fontSize:10,fontWeight:'bold'},
+logo:{fontSize:24,color:'#f4d8ad',fontWeight:'bold'},
+tagline:{fontSize:12,color:'#d5b18b',marginTop:3},
+pointsBox:{backgroundColor:'#d7ad70',paddingHorizontal:14,paddingVertical:7,borderRadius:14,alignItems:'center'},
+points:{fontSize:20,color:'#3b261d',fontWeight:'bold'},
+pointsLabel:{fontSize:12,color:'#684b36'},
 
-nav:{backgroundColor:'#fff',maxHeight:53},
-navItem:{paddingHorizontal:15,paddingVertical:14,marginHorizontal:3,borderRadius:10},
-navText:{color:'#684b36',fontWeight:'600'},
-active:{backgroundColor:'#85451f'},
-activeText:{color:'#fff'},
+nav:{backgroundColor:'#3b261d',maxHeight:57},
+navItem:{paddingHorizontal:15,paddingVertical:14,marginHorizontal:4,marginVertical:5,borderRadius:14,backgroundColor:'#52382b'},
+navText:{color:'#f0dfca',fontWeight:'600'},
+active:{backgroundColor:'#d5a35e'},
+activeText:{color:'#2f1d16'},
 
-heroCard:{
-backgroundColor:'#6f351b',padding:26,
-borderRadius:18,marginBottom:14,
-alignItems:'center'
-},
-heroSmall:{color:'#f2d9bd',fontSize:15},
-heroTitle:{color:'#fff',fontSize:29,fontWeight:'bold',marginVertical:7},
-heroText:{color:'#f8e9d8',fontSize:14,textAlign:'center'},
-heroButton:{
-backgroundColor:'#f1d5b5',paddingVertical:12,
-paddingHorizontal:25,borderRadius:10,marginTop:17
-},
-heroButtonText:{color:'#713c1e',fontWeight:'bold',fontSize:15},
+heroCard:{backgroundColor:'#3b241a',borderRadius:24,marginBottom:16,overflow:'hidden',minHeight:245,justifyContent:'flex-end'},
+heroImage:{position:'absolute',width:'100%',height:'100%',opacity:0.58},
+heroOverlay:{padding:23,backgroundColor:'rgba(40,23,15,0.28)',alignItems:'flex-start'},
+heroSmall:{color:'#f3d6ae',fontSize:15},
+heroTitle:{color:'#fff',fontSize:31,fontWeight:'bold',marginVertical:7},
+heroText:{color:'#fff1df',fontSize:14,textAlign:'left'},
+heroButton:{backgroundColor:'#d9ad6c',paddingVertical:12,paddingHorizontal:23,borderRadius:13,marginTop:17},
+heroButtonText:{color:'#302018',fontWeight:'bold',fontSize:15},
 
-infoCard:{
-backgroundColor:'#fff',padding:15,borderRadius:14,
-marginVertical:6,flexDirection:'row',alignItems:'center',
-borderWidth:1,borderColor:'#eee3d7'
-},
+infoCard:{backgroundColor:'#fff',padding:16,borderRadius:18,marginVertical:7,flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#ead9c6'},
 infoIcon:{fontSize:27,marginRight:13},
 infoTitle:{fontSize:16,fontWeight:'bold',color:'#85451f',marginBottom:4},
 infoText:{fontSize:13,color:'#65584c',marginVertical:2},
@@ -863,16 +906,14 @@ noteTitle:{fontSize:16,fontWeight:'bold',color:'#85451f',textAlign:'right',margi
 noteInput:{minHeight:100,marginTop:4,backgroundColor:'#faf8f5',borderWidth:1,borderColor:'#cdb9a5'},
 customerNoteBox:{backgroundColor:'#f8f1e9',padding:11,borderRadius:9,marginTop:10},
 
-heading:{fontSize:22,fontWeight:'bold',color:'#85451f',marginVertical:13},
+heading:{fontSize:23,fontWeight:'bold',color:'#4b2d1e',marginVertical:13},
 sectionTitle:{fontSize:18,fontWeight:'bold',color:'#56351f',marginTop:12,marginBottom:5},
 categories:{maxHeight:52,marginBottom:8},
 chip:{backgroundColor:'#ead9c6',paddingHorizontal:15,paddingVertical:11,borderRadius:20,marginRight:7},
 chipActive:{backgroundColor:'#85451f'},
 chipText:{color:'#583c28',fontWeight:'600'},
-productCard:{
-backgroundColor:'#fff',padding:16,marginVertical:8,
-borderRadius:14,borderWidth:1,borderColor:'#eee4da'
-},
+productCard:{backgroundColor:'#fff',padding:12,marginVertical:9,borderRadius:20,borderWidth:1,borderColor:'#ead9c6',overflow:'hidden',shadowColor:'#382319',shadowOpacity:0.07,shadowRadius:9,elevation:2},
+productImage:{width:'100%',height:150,borderRadius:15,marginBottom:12},
 productTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
 product:{fontSize:17,fontWeight:'bold',color:'#422b1c',marginBottom:7},
 productIcon:{fontSize:22},
@@ -927,10 +968,15 @@ alignItems:'center',marginTop:10
 },
 rewardEmoji:{fontSize:42,marginBottom:8},
 bigPoints:{fontSize:38,fontWeight:'bold',color:'#85451f',marginTop:10},
-rewardRule:{
-backgroundColor:'#f8f1e9',padding:14,
-borderRadius:11,width:'100%',marginTop:12
-},
+rewardRule:{backgroundColor:'#f8f1e9',padding:14,borderRadius:13,width:'100%',marginTop:12},
+rewardHint:{color:'#8a6547',fontSize:12,textAlign:'center',marginTop:7},
+notificationHeadingRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+notificationCard:{backgroundColor:'#fff',padding:16,borderRadius:16,marginVertical:7,borderWidth:1,borderColor:'#eadfd3'},
+notificationUnread:{borderColor:'#c48b43',backgroundColor:'#fffaf2'},
+notificationTitle:{fontSize:16,fontWeight:'bold',color:'#523323',textAlign:'right'},
+notificationBody:{fontSize:14,color:'#766d65',textAlign:'right',marginTop:6},
+notificationDate:{fontSize:11,color:'#a08b78',textAlign:'right',marginTop:8},
+emptyNotification:{backgroundColor:'#fff',padding:18,borderRadius:16,alignItems:'center',marginTop:10},
 
 offerCard:{backgroundColor:'#fff',padding:18,borderRadius:16,borderWidth:1,borderColor:'#e8d5bf',marginTop:8},
 offerBadge:{alignSelf:'flex-start',backgroundColor:'#f4e5d3',color:'#85451f',paddingHorizontal:11,paddingVertical:6,borderRadius:15,fontWeight:'bold',overflow:'hidden'},
