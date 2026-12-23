@@ -4,6 +4,17 @@ SafeAreaView,ScrollView,View,Text,TextInput,TouchableOpacity,
 Alert,ActivityIndicator,StyleSheet,Linking
 } from 'react-native';
 import {createClient} from '@supabase/supabase-js';
+import * as Notifications from 'expo-notifications';
+import * as Device from 'expo-device';
+
+Notifications.setNotificationHandler({
+handleNotification:async()=>({
+shouldShowBanner:true,
+shouldShowList:true,
+shouldPlaySound:true,
+shouldSetBadge:false
+})
+});
 
 const db=createClient(
 'https://scnebeuxsjxcymzzfeul.supabase.co',
@@ -82,6 +93,34 @@ if(payload.new)setProfile(old=>({...old,...payload.new}));
 return()=>{db.removeChannel(channel);};
 },[session?.user?.id]);
 
+async function registerAdminPushToken(userId){
+if(!Device.isDevice)return;
+try{
+await Notifications.setNotificationChannelAsync('orders',{
+name:'طلبات جديدة',
+importance:Notifications.AndroidImportance.MAX,
+vibrationPattern:[0,250,250,250],
+lightColor:'#85451f'
+});
+let permission=await Notifications.getPermissionsAsync();
+if(permission.status!=='granted'){
+permission=await Notifications.requestPermissionsAsync();
+}
+if(permission.status!=='granted')return;
+const tokenResult=await Notifications.getExpoPushTokenAsync({
+projectId:'04248714-4602-410b-b86e-d6f6326d32ec'
+});
+const {error}=await db.from('admin_push_tokens').upsert({
+user_id:userId,
+expo_push_token:tokenResult.data,
+updated_at:new Date().toISOString()
+},{onConflict:'user_id'});
+if(error)console.warn('تعذر حفظ رمز الإشعارات:',error.message);
+}catch(error){
+console.warn('تعذر تسجيل إشعارات الإدارة:',error?.message||error);
+}
+}
+
 async function loadProfile(){
 if(!session?.user?.id)return;
 const {data,error}=await db.from('profiles')
@@ -92,7 +131,9 @@ if(error)Alert.alert('الحساب',error.message);
 else setProfile(data);
 
 const r=await db.rpc('is_app_admin');
-setAdmin(!r.error&&!!r.data);
+const isAdmin=!r.error&&!!r.data;
+setAdmin(isAdmin);
+if(isAdmin)await registerAdminPushToken(session.user.id);
 }
 
 async function loadMenu(){
