@@ -95,6 +95,26 @@ if(payload.new)setProfile(old=>({...old,...payload.new}));
 return()=>{db.removeChannel(channel);};
 },[session?.user?.id]);
 
+// متابعة حالة الطلب لحظيًا أثناء استخدام التطبيق
+useEffect(()=>{
+const userId=session?.user?.id;
+if(!userId)return;
+const channel=db.channel('customer-orders-'+userId)
+.on('postgres_changes',{event:'UPDATE',schema:'public',table:'orders',filter:'customer_id=eq.'+userId},async payload=>{
+const updated=payload.new;
+if(!updated?.id)return;
+setOrders(old=>old.map(o=>o.id===updated.id?{...o,...updated}:o));
+const previous=orders.find(o=>o.id===updated.id);
+if(previous&&previous.status!==updated.status){
+try{
+await Notifications.scheduleNotificationAsync({content:{title:'تحديث طلبك 🍽️',body:'حالة طلبك الآن: '+(STATUS[updated.status]||updated.status),sound:true},trigger:null});
+}catch(e){console.warn('تعذر عرض إشعار الحالة:',e?.message||e);}
+}
+})
+.subscribe();
+return()=>{db.removeChannel(channel);};
+},[session?.user?.id,orders]);
+
 async function registerAdminPushToken(userId){
 if(!Device.isDevice)return;
 try{
@@ -416,6 +436,20 @@ return(
 الخصم: {money(o.discount_amount)} - {o.redeemed_points} نقطة
 </Text>}
 
+{!isAdmin&&<View style={s.trackingBox}>
+<Text style={s.sectionLabel}>متابعة طلبك</Text>
+<View style={s.trackingSteps}>
+{['pending','confirmed','completed'].map((step,index)=>{
+const current=['pending','confirmed','completed'].indexOf(o.status);
+const active=o.status==='cancelled'?false:index<=current;
+return <View key={step} style={s.trackingStep}>
+<View style={[s.trackingDot,active&&s.trackingDotActive]}/>
+<Text style={[s.trackingText,active&&s.trackingTextActive]}>{STATUS[step]}</Text>
+</View>;
+})}
+</View>
+{o.status==='cancelled'&&<Text style={s.cancelledText}>تم إلغاء هذا الطلب.</Text>}
+</View>}
 {!isAdmin&&Array.isArray(o.items)&&o.items.length>0&&
 <TouchableOpacity style={s.reorderButton} onPress={()=>reorderOrder(o)}>
 <Text style={s.white}>إعادة طلب نفس الأصناف</Text>
@@ -877,6 +911,14 @@ backgroundColor:'#f8f1e9',padding:14,
 borderRadius:11,width:'100%',marginTop:12
 },
 
+trackingBox:{backgroundColor:'#fbf7f1',padding:12,borderRadius:10,marginTop:12,borderWidth:1,borderColor:'#eadbca'},
+trackingSteps:{flexDirection:'row',justifyContent:'space-between',marginTop:12},
+trackingStep:{flex:1,alignItems:'center'},
+trackingDot:{width:12,height:12,borderRadius:6,backgroundColor:'#d8cabc',marginBottom:5},
+trackingDotActive:{backgroundColor:'#287a45'},
+trackingText:{fontSize:11,color:'#8b8178',textAlign:'center'},
+trackingTextActive:{color:'#287a45',fontWeight:'bold'},
+cancelledText:{color:'#b3261e',fontWeight:'bold',marginTop:8},
 reorderButton:{backgroundColor:'#a96a32',padding:12,borderRadius:9,alignItems:'center',marginTop:13},
 orderCard:{
 backgroundColor:'#fff',padding:16,marginVertical:9,
