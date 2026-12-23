@@ -231,6 +231,24 @@ quantity:1
 Alert.alert('تم','تمت إضافة المنتج للسلة');
 }
 
+function reorderOrder(o){
+const raw=Array.isArray(o.items)?o.items:[];
+if(!raw.length)return Alert.alert('تعذر إعادة الطلب','تفاصيل الأصناف غير متاحة في هذا الطلب.');
+const rebuilt=[];
+for(const item of raw){
+const pid=item.product_id||item.id;
+const product=products.find(p=>p.id===pid);
+if(!product)continue;
+const variant=item.variant_id?variants.find(v=>v.id===item.variant_id):null;
+const qty=Math.max(1,Number(item.quantity||1));
+rebuilt.push({key:product.id+':'+(variant?.id||'base'),product_id:product.id,variant_id:variant?.id||null,name:product.name,variant_name:variant?.name||'',unit_price:Number(variant?.price??product.price),quantity:qty});
+}
+if(!rebuilt.length)return Alert.alert('تعذر إعادة الطلب','بعض المنتجات لم تعد متاحة في المنيو.');
+setCart(rebuilt);
+setPage('cart');
+Alert.alert('تم','أضفنا الأصناف المتاحة إلى السلة، راجعها قبل التأكيد.');
+}
+
 function changeQuantity(key,n){
 setCart(old=>old.map(x=>x.key===key?
 {...x,quantity:x.quantity+n}:x)
@@ -397,6 +415,11 @@ return(
 <Text style={s.discountText}>
 الخصم: {money(o.discount_amount)} - {o.redeemed_points} نقطة
 </Text>}
+
+{!isAdmin&&Array.isArray(o.items)&&o.items.length>0&&
+<TouchableOpacity style={s.reorderButton} onPress={()=>reorderOrder(o)}>
+<Text style={s.white}>إعادة طلب نفس الأصناف</Text>
+</TouchableOpacity>}
 
 {isAdmin&&
 <View style={s.adminActions}>
@@ -729,7 +752,8 @@ const s=StyleSheet.create({
 safe:{flex:1,backgroundColor:'#f8f4ee'},
 center:{flex:1,justifyContent:'center',alignItems:'center'},
 auth:{flexGrow:1,justifyContent:'center',padding:20},
-content:{padding:15,paddingBottom:40},
+content:{padding:16,paddingBottom:48},
+
 
 header:{
 backgroundColor:'#fff',
@@ -754,7 +778,7 @@ active:{backgroundColor:'#85451f'},
 activeText:{color:'#fff'},
 
 heroCard:{
-backgroundColor:'#85451f',padding:24,
+backgroundColor:'#6f351b',padding:26,
 borderRadius:18,marginBottom:14,
 alignItems:'center'
 },
@@ -791,7 +815,7 @@ chip:{backgroundColor:'#ead9c6',paddingHorizontal:15,paddingVertical:11,borderRa
 chipActive:{backgroundColor:'#85451f'},
 chipText:{color:'#583c28',fontWeight:'600'},
 productCard:{
-backgroundColor:'#fff',padding:15,marginVertical:7,
+backgroundColor:'#fff',padding:16,marginVertical:8,
 borderRadius:14,borderWidth:1,borderColor:'#eee4da'
 },
 productTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
@@ -853,8 +877,9 @@ backgroundColor:'#f8f1e9',padding:14,
 borderRadius:11,width:'100%',marginTop:12
 },
 
+reorderButton:{backgroundColor:'#a96a32',padding:12,borderRadius:9,alignItems:'center',marginTop:13},
 orderCard:{
-backgroundColor:'#fff',padding:15,marginVertical:8,
+backgroundColor:'#fff',padding:16,marginVertical:9,
 borderRadius:14,borderWidth:1,borderColor:'#eadfd3'
 },
 orderHead:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
