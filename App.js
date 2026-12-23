@@ -674,15 +674,15 @@ showsVerticalScrollIndicator={false}>
 </View>
 <View style={s.categoryGrid}>
 {[
-{key:'فطير إسكندراني',icon:'🥙',tone:'#f5e5d1'},
-{key:'فطير شرقي',icon:'🫓',tone:'#f1dfcb'},
-{key:'فطير حلو',icon:'🍯',tone:'#f7e8c9'},
-{key:'مشلتت',icon:'🧈',tone:'#eee0ce'},
-{key:'بيتزا',icon:'🍕',tone:'#f5dfd8'}
+{key:'فطير إسكندراني',icon:'🥙',tone:'#f5e5d1',image:require('./assets/menu/alexandrian.jpg')},
+{key:'فطير شرقي',icon:'🫓',tone:'#f1dfcb',image:require('./assets/menu/eastern.jpg')},
+{key:'فطير حلو',icon:'🍯',tone:'#f7e8c9',image:require('./assets/menu/sweet.jpg')},
+{key:'مشلتت',icon:'🧈',tone:'#eee0ce',image:require('./assets/menu/meshaltet.jpg')},
+{key:'بيتزا',icon:'🍕',tone:'#f5dfd8',image:{uri:'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600&q=80'}}
 ].map((item,index)=>{
 const found=categories.find(x=>String(x.name||'').includes(item.key)||item.key.includes(String(x.name||'')));
 return <TouchableOpacity key={item.key} style={[s.categoryTile,{backgroundColor:item.tone}]} onPress={()=>{setCategory(found?.id||'all');setPage('menu');}}>
-<Text style={s.categoryEmoji}>{item.icon}</Text><Text style={s.categoryTileTitle}>{item.key}</Text><Text style={s.categoryTileHint}>تصفح الأصناف ←</Text>
+<Image source={item.image} style={s.categoryImage} resizeMode="cover"/><Text style={s.categoryTileTitle}>{item.key}</Text><Text style={s.categoryTileHint}>تصفح الأصناف ←</Text>
 </TouchableOpacity>;
 })}
 </View>
@@ -968,8 +968,8 @@ homeSectionHead:{flexDirection:'row',justifyContent:'space-between',alignItems:'
 homeSectionTitle:{fontSize:19,fontWeight:'900',color:'#4b2d1e',textAlign:'right'},
 homeSectionSub:{fontSize:12,color:'#8a7767',marginTop:3,textAlign:'right'},
 categoryGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',marginBottom:18},
-categoryTile:{width:'48.5%',minHeight:112,borderRadius:19,padding:13,marginBottom:10,justifyContent:'center',borderWidth:1,borderColor:'#ead8c4'},
-categoryEmoji:{fontSize:27,marginBottom:5,textAlign:'right'},
+categoryTile:{width:'48.5%',minHeight:154,borderRadius:19,padding:9,marginBottom:10,justifyContent:'center',borderWidth:1,borderColor:'#ead8c4',overflow:'hidden'},
+categoryImage:{width:'100%',height:91,borderRadius:13,marginBottom:7,backgroundColor:'#eadfd3'},
 categoryTileTitle:{fontSize:16,fontWeight:'900',color:'#4b2d1e',textAlign:'right'},
 categoryTileHint:{fontSize:11,color:'#87684d',marginTop:5,textAlign:'right'},
 quickSteps:{flexDirection:'row',justifyContent:'space-between',marginBottom:18},
