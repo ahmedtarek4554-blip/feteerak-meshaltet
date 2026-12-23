@@ -10,7 +10,8 @@
     "react-native-paper": "4.9.2",
     "@supabase/supabase-js": "2.49.1",
     "expo-notifications": "~56.0.26",
-    "expo-device": "~56.0.4"
+    "expo-device": "~56.0.4",
+    "expo-splash-screen": "~56.0.16"
   },
   "scripts": {
     "start": "expo start",
