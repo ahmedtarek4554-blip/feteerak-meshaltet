@@ -184,7 +184,10 @@ else setProfile(data);
 const r=await db.rpc('is_app_admin');
 const isAdmin=!r.error&&!!r.data;
 setAdmin(isAdmin);
-if(isAdmin)await registerAdminPushToken(session.user.id);
+if(isAdmin){
+await registerAdminPushToken(session.user.id);
+await loadAdminOrders();
+}
 }
 
 async function loadMenu(){
