@@ -567,8 +567,9 @@ return(
 <SafeAreaView style={s.safe}>
 <ScrollView contentContainerStyle={s.auth}>
 <View style={s.authLogo}>
-<Text style={s.logo}>فطيرك مشلتت</Text>
-<Text style={s.tagline}>طعم يفتح النفس ❤️</Text>
+<Image source={{uri:'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=700&auto=format&fit=crop&q=85'}} style={{width:150,height:115,borderRadius:20,marginBottom:12}} resizeMode="cover"/>
+<Text style={[s.logo,{color:'#85451f'}]}>فطيرك مشلتت</Text>
+<Text style={[s.tagline,{color:'#9b7656'}]}>طعم أصيل… ومذاق يستاهل التجربة ❤️</Text>
 </View>
 <View style={s.authCard}>
 <Text style={s.authTitle}>{register?'إنشاء حساب جديد':'أهلاً بك من جديد'}</Text>
@@ -656,7 +657,7 @@ showsVerticalScrollIndicator={false}>
 {page==='home'&&
 <>
 <View style={s.heroCard}>
-<Image source={{uri:'https://images.unsplash.com/photo-1601050690597-df0568f70950?w=1200&auto=format&fit=crop&q=85'}} style={s.heroImage}/>
+<Image source={{uri:'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=1200&auto=format&fit=crop&q=85'}} style={s.heroImage}/>
 <View style={s.heroOverlay}>
 <Text style={s.heroSmall}>أهلاً بك في</Text>
 <Text style={s.heroTitle}>فطيرك مشلتت</Text>
