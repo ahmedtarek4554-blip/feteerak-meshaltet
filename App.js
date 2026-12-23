@@ -48,6 +48,8 @@ const [categories,setCategories]=useState([]);
 const [products,setProducts]=useState([]);
 const [variants,setVariants]=useState([]);
 const [category,setCategory]=useState('all');
+const [searchText,setSearchText]=useState('');
+const [favorites,setFavorites]=useState([]);
 
 const [cart,setCart]=useState([]);
 const [redeem,setRedeem]=useState(false);
@@ -92,6 +94,26 @@ if(payload.new)setProfile(old=>({...old,...payload.new}));
 .subscribe();
 return()=>{db.removeChannel(channel);};
 },[session?.user?.id]);
+
+// متابعة حالة الطلب لحظيًا أثناء استخدام التطبيق
+useEffect(()=>{
+const userId=session?.user?.id;
+if(!userId)return;
+const channel=db.channel('customer-orders-'+userId)
+.on('postgres_changes',{event:'UPDATE',schema:'public',table:'orders',filter:'customer_id=eq.'+userId},async payload=>{
+const updated=payload.new;
+if(!updated?.id)return;
+setOrders(old=>old.map(o=>o.id===updated.id?{...o,...updated}:o));
+const previous=orders.find(o=>o.id===updated.id);
+if(previous&&previous.status!==updated.status){
+try{
+await Notifications.scheduleNotificationAsync({content:{title:'تحديث طلبك 🍽️',body:'حالة طلبك الآن: '+(STATUS[updated.status]||updated.status),sound:true},trigger:null});
+}catch(e){console.warn('تعذر عرض إشعار الحالة:',e?.message||e);}
+}
+})
+.subscribe();
+return()=>{db.removeChannel(channel);};
+},[session?.user?.id,orders]);
 
 async function registerAdminPushToken(userId){
 if(!Device.isDevice)return;
@@ -206,6 +228,10 @@ setCart([]);
 setPage('home');
 }
 
+function toggleFavorite(id){
+setFavorites(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
+}
+
 function addProduct(p,v){
 const key=p.id+':'+(v?.id||'base');
 setCart(old=>{
@@ -223,6 +249,24 @@ quantity:1
 }];
 });
 Alert.alert('تم','تمت إضافة المنتج للسلة');
+}
+
+function reorderOrder(o){
+const raw=Array.isArray(o.items)?o.items:[];
+if(!raw.length)return Alert.alert('تعذر إعادة الطلب','تفاصيل الأصناف غير متاحة في هذا الطلب.');
+const rebuilt=[];
+for(const item of raw){
+const pid=item.product_id||item.id;
+const product=products.find(p=>p.id===pid);
+if(!product)continue;
+const variant=item.variant_id?variants.find(v=>v.id===item.variant_id):null;
+const qty=Math.max(1,Number(item.quantity||1));
+rebuilt.push({key:product.id+':'+(variant?.id||'base'),product_id:product.id,variant_id:variant?.id||null,name:product.name,variant_name:variant?.name||'',unit_price:Number(variant?.price??product.price),quantity:qty});
+}
+if(!rebuilt.length)return Alert.alert('تعذر إعادة الطلب','بعض المنتجات لم تعد متاحة في المنيو.');
+setCart(rebuilt);
+setPage('cart');
+Alert.alert('تم','أضفنا الأصناف المتاحة إلى السلة، راجعها قبل التأكيد.');
 }
 
 function changeQuantity(key,n){
@@ -318,11 +362,15 @@ Alert.alert('تم بنجاح','تم تأكيد استلام المبلغ. تم �
 
 function productCard(p){
 const opts=variants.filter(v=>v.product_id===p.id);
+const favorite=favorites.includes(p.id);
 return(
 <View key={p.id} style={s.productCard}>
 <View style={s.productTop}>
 <Text style={s.product}>{p.name}</Text>
+<View style={s.productActions}>
+<TouchableOpacity onPress={()=>toggleFavorite(p.id)} style={s.favoriteButton}><Text style={s.favoriteIcon}>{favorite?'♥':'♡'}</Text></TouchableOpacity>
 <Text style={s.productIcon}>🥘</Text>
+</View>
 </View>
 {!!p.description&&<Text style={s.muted}>{p.description}</Text>}
 {opts.length?
@@ -387,6 +435,25 @@ return(
 <Text style={s.discountText}>
 الخصم: {money(o.discount_amount)} - {o.redeemed_points} نقطة
 </Text>}
+
+{!isAdmin&&<View style={s.trackingBox}>
+<Text style={s.sectionLabel}>متابعة طلبك</Text>
+<View style={s.trackingSteps}>
+{['pending','confirmed','completed'].map((step,index)=>{
+const current=['pending','confirmed','completed'].indexOf(o.status);
+const active=o.status==='cancelled'?false:index<=current;
+return <View key={step} style={s.trackingStep}>
+<View style={[s.trackingDot,active&&s.trackingDotActive]}/>
+<Text style={[s.trackingText,active&&s.trackingTextActive]}>{STATUS[step]}</Text>
+</View>;
+})}
+</View>
+{o.status==='cancelled'&&<Text style={s.cancelledText}>تم إلغاء هذا الطلب.</Text>}
+</View>}
+{!isAdmin&&Array.isArray(o.items)&&o.items.length>0&&
+<TouchableOpacity style={s.reorderButton} onPress={()=>reorderOrder(o)}>
+<Text style={s.white}>إعادة طلب نفس الأصناف</Text>
+</TouchableOpacity>}
 
 {isAdmin&&
 <View style={s.adminActions}>
@@ -484,9 +551,7 @@ onPress={authenticate} disabled={busy}>
 );
 }
 
-const visibleProducts=products.filter(p=>
-category==='all'||p.category_id===category
-);
+const visibleProducts=products.filter(p=>(category==='all'||p.category_id===category)&&(!searchText.trim()||String(p.name||'').toLowerCase().includes(searchText.trim().toLowerCase())));
 
 return(
 <SafeAreaView style={s.safe}>
@@ -508,7 +573,9 @@ style={s.nav}>
 ['menu','المنيو'],
 ['cart','السلة'],
 ['rewards','المكافآت'],
-['orders','طلباتي']
+['orders','طلباتي'],
+['favorites','المفضلة'],
+['offers','العروض']
 ].concat(admin?[['admin','الإدارة']]:[]).map(x=>(
 <TouchableOpacity key={x[0]}
 style={[s.navItem,page===x[0]&&s.active]}
@@ -571,6 +638,7 @@ onPress={()=>setPage('menu')}>
 {page==='menu'&&
 <>
 <Text style={s.heading}>اختار اللي نفسك فيه 🥘</Text>
+<TextInput style={s.searchInput} placeholder="ابحث عن فطير أو بيتزا أو مشروب..." value={searchText} onChangeText={setSearchText}/>
 <ScrollView horizontal showsHorizontalScrollIndicator={false}
 style={s.categories}>
 <TouchableOpacity
@@ -677,6 +745,33 @@ disabled={busy||!cart.length}>
 </View>
 }
 
+{page==='favorites'&&
+<>
+<Text style={s.heading}>أصنافي المفضلة ♥</Text>
+{products.filter(p=>favorites.includes(p.id)).length?products.filter(p=>favorites.includes(p.id)).map(productCard):<Text style={s.empty}>لم تضف أي صنف للمفضلة بعد.</Text>}
+</>
+}
+
+{page==='offers'&&
+<>
+<Text style={s.heading}>العروض والمكافآت 🎁</Text>
+<View style={s.offerCard}>
+<Text style={s.offerBadge}>عرض برنامج الولاء</Text>
+<Text style={s.offerTitle}>خصم 25 ريال</Text>
+<Text style={s.offerDescription}>اجمع 500 نقطة واستبدلها بخصم 25 ريال على طلبك التالي.</Text>
+<View style={s.offerPointsRow}>
+<Text style={s.offerPoints}>{Number(profile?.points||0)} نقطة</Text>
+<Text style={s.offerRemaining}>{Math.max(0,500-Number(profile?.points||0))} نقطة متبقية</Text>
+</View>
+<View style={s.offerTrack}><View style={[s.offerProgress,{width:Math.min(100,Number(profile?.points||0)/5)+'%'}]}/></View>
+<TouchableOpacity style={s.mainButton} onPress={()=>setPage('rewards')}>
+<Text style={s.white}>تفاصيل المكافآت</Text>
+</TouchableOpacity>
+</View>
+<Text style={s.muted}>تُحتسب النقاط بعد اكتمال الطلب وتأكيد استلام المبلغ.</Text>
+</>
+}
+
 {page==='orders'&&
 <>
 <Text style={s.heading}>طلباتي 📦</Text>
@@ -712,7 +807,8 @@ const s=StyleSheet.create({
 safe:{flex:1,backgroundColor:'#f8f4ee'},
 center:{flex:1,justifyContent:'center',alignItems:'center'},
 auth:{flexGrow:1,justifyContent:'center',padding:20},
-content:{padding:15,paddingBottom:40},
+content:{padding:16,paddingBottom:48},
+
 
 header:{
 backgroundColor:'#fff',
@@ -737,7 +833,7 @@ active:{backgroundColor:'#85451f'},
 activeText:{color:'#fff'},
 
 heroCard:{
-backgroundColor:'#85451f',padding:24,
+backgroundColor:'#6f351b',padding:26,
 borderRadius:18,marginBottom:14,
 alignItems:'center'
 },
@@ -774,12 +870,16 @@ chip:{backgroundColor:'#ead9c6',paddingHorizontal:15,paddingVertical:11,borderRa
 chipActive:{backgroundColor:'#85451f'},
 chipText:{color:'#583c28',fontWeight:'600'},
 productCard:{
-backgroundColor:'#fff',padding:15,marginVertical:7,
+backgroundColor:'#fff',padding:16,marginVertical:8,
 borderRadius:14,borderWidth:1,borderColor:'#eee4da'
 },
 productTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
 product:{fontSize:17,fontWeight:'bold',color:'#422b1c',marginBottom:7},
 productIcon:{fontSize:22},
+productActions:{flexDirection:'row',alignItems:'center'},
+favoriteButton:{paddingHorizontal:8,paddingVertical:2},
+favoriteIcon:{fontSize:25,color:'#b3261e'},
+searchInput:{backgroundColor:'#fff',borderWidth:1,borderColor:'#e6d9cb',padding:13,borderRadius:11,marginBottom:10,textAlign:'right',color:'#38291e'},
 muted:{color:'#766d65',fontSize:14,marginVertical:4},
 priceRow:{
 flexDirection:'row',justifyContent:'space-between',
@@ -832,8 +932,26 @@ backgroundColor:'#f8f1e9',padding:14,
 borderRadius:11,width:'100%',marginTop:12
 },
 
+offerCard:{backgroundColor:'#fff',padding:18,borderRadius:16,borderWidth:1,borderColor:'#e8d5bf',marginTop:8},
+offerBadge:{alignSelf:'flex-start',backgroundColor:'#f4e5d3',color:'#85451f',paddingHorizontal:11,paddingVertical:6,borderRadius:15,fontWeight:'bold',overflow:'hidden'},
+offerTitle:{fontSize:27,fontWeight:'bold',color:'#85451f',marginTop:13},
+offerDescription:{fontSize:14,color:'#65584c',lineHeight:23,marginTop:6},
+offerPointsRow:{flexDirection:'row',justifyContent:'space-between',marginTop:18},
+offerPoints:{fontSize:16,fontWeight:'bold',color:'#287a45'},
+offerRemaining:{fontSize:13,color:'#766d65'},
+offerTrack:{height:9,backgroundColor:'#eee3d7',borderRadius:8,overflow:'hidden',marginTop:9},
+offerProgress:{height:9,backgroundColor:'#b47a36',borderRadius:8},
+trackingBox:{backgroundColor:'#fbf7f1',padding:12,borderRadius:10,marginTop:12,borderWidth:1,borderColor:'#eadbca'},
+trackingSteps:{flexDirection:'row',justifyContent:'space-between',marginTop:12},
+trackingStep:{flex:1,alignItems:'center'},
+trackingDot:{width:12,height:12,borderRadius:6,backgroundColor:'#d8cabc',marginBottom:5},
+trackingDotActive:{backgroundColor:'#287a45'},
+trackingText:{fontSize:11,color:'#8b8178',textAlign:'center'},
+trackingTextActive:{color:'#287a45',fontWeight:'bold'},
+cancelledText:{color:'#b3261e',fontWeight:'bold',marginTop:8},
+reorderButton:{backgroundColor:'#a96a32',padding:12,borderRadius:9,alignItems:'center',marginTop:13},
 orderCard:{
-backgroundColor:'#fff',padding:15,marginVertical:8,
+backgroundColor:'#fff',padding:16,marginVertical:9,
 borderRadius:14,borderWidth:1,borderColor:'#eadfd3'
 },
 orderHead:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
