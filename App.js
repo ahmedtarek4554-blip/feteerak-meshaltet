@@ -594,15 +594,19 @@ onPress={()=>setRedeem(!redeem)}>
 </TouchableOpacity>
 }
 
+<View style={s.noteSection}>
+<Text style={s.noteTitle}>📝 ملاحظاتك على الطلب</Text>
 <TextInput
 style={[s.input,s.noteInput]}
-placeholder="ملاحظات على الطلب (اختياري)"
+placeholder="اكتب أي إضافات أو تعليمات للمطعم هنا (اختياري)"
+placeholderTextColor="#766d65"
 value={customerNote}
 onChangeText={setCustomerNote}
 multiline
 maxLength={500}
 textAlignVertical="top"
 />
+</View>
 <Text style={s.pickupNote}>📍 الطلب للاستلام من المطعم</Text>
 
 <TouchableOpacity style={s.mainButton}
@@ -717,7 +721,9 @@ socialButton:{
 backgroundColor:'#30251f',padding:14,
 borderRadius:11,alignItems:'center',marginTop:12
 },
-noteInput:{minHeight:90,marginTop:10},
+noteSection:{backgroundColor:'#fff',padding:12,borderRadius:12,borderWidth:1,borderColor:'#d8c5b2',marginTop:12,marginBottom:8},
+noteTitle:{fontSize:16,fontWeight:'bold',color:'#85451f',textAlign:'right',marginBottom:5},
+noteInput:{minHeight:100,marginTop:4,backgroundColor:'#faf8f5',borderWidth:1,borderColor:'#cdb9a5'},
 customerNoteBox:{backgroundColor:'#f8f1e9',padding:11,borderRadius:9,marginTop:10},
 
 heading:{fontSize:22,fontWeight:'bold',color:'#85451f',marginVertical:13},
