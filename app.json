@@ -18,7 +18,7 @@
     "android": {
       "package": "com.ahmedtarek.feteerakmeshaltet",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#85451f",
         "foregroundImage": "./android-icon-foreground.png",
         "backgroundImage": "./android-icon-background.png",
         "monochromeImage": "./android-icon-monochrome.png"
@@ -33,6 +33,18 @@
         {
           "color": "#85451f",
           "defaultChannel": "orders"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#3b2118",
+          "dark": {
+            "backgroundColor": "#3b2118"
+          }
         }
       ]
     ]
