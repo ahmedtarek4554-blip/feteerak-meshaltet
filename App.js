@@ -674,10 +674,10 @@ showsVerticalScrollIndicator={false}>
 </View>
 <View style={s.categoryGrid}>
 {[
-{key:'فطير إسكندراني',icon:'🥙',tone:'#f5e5d1',image:require('./assets/menu/alexandrian.jpg')},
-{key:'فطير شرقي',icon:'🫓',tone:'#f1dfcb',image:require('./assets/menu/eastern.jpg')},
-{key:'فطير حلو',icon:'🍯',tone:'#f7e8c9',image:require('./assets/menu/sweet.jpg')},
-{key:'مشلتت',icon:'🧈',tone:'#eee0ce',image:require('./assets/menu/meshaltet.jpg')},
+{key:'فطير إسكندراني',icon:'🥙',tone:'#f5e5d1',image:{uri:'https://images.unsplash.com/photo-1579751626657-72bc17010498?w=700&auto=format&fit=crop&q=85'}},
+{key:'فطير شرقي',icon:'🫓',tone:'#f1dfcb',image:{uri:'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=700&auto=format&fit=crop&q=85'}},
+{key:'فطير حلو',icon:'🍯',tone:'#f7e8c9',image:{uri:'https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=700&auto=format&fit=crop&q=85'}},
+{key:'مشلتت',icon:'🧈',tone:'#eee0ce',image:{uri:'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=700&auto=format&fit=crop&q=85'}},
 {key:'بيتزا',icon:'🍕',tone:'#f5dfd8',image:{uri:'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600&q=80'}}
 ].map((item,index)=>{
 const found=categories.find(x=>String(x.name||'').includes(item.key)||item.key.includes(String(x.name||'')));
