@@ -659,14 +659,38 @@ showsVerticalScrollIndicator={false}>
 <View style={s.heroCard}>
 <Image source={{uri:'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=1200&auto=format&fit=crop&q=85'}} style={s.heroImage}/>
 <View style={s.heroOverlay}>
-<Text style={s.heroSmall}>أهلاً بك في</Text>
+<Text style={s.heroSmall}>أهلاً بك في عالم الطعم الأصيل</Text>
 <Text style={s.heroTitle}>فطيرك مشلتت</Text>
-<Text style={s.heroText}>فطائر طازجة… ومذاق يستاهل التجربة</Text>
-<TouchableOpacity style={s.heroButton}
-onPress={()=>setPage('menu')}>
-<Text style={s.heroButtonText}>تصفح المنيو ←</Text>
+<Text style={s.heroText}>اختار فطيرك المفضل واطلبه بسهولة</Text>
+<TouchableOpacity style={s.heroButton} onPress={()=>setPage('menu')}>
+<Text style={s.heroButtonText}>ابدأ الطلب الآن ←</Text>
 </TouchableOpacity>
 </View>
+</View>
+
+<View style={s.homeSectionHead}>
+<View><Text style={s.homeSectionTitle}>أقسام المنيو</Text><Text style={s.homeSectionSub}>اختار القسم اللي على مزاجك</Text></View>
+<TouchableOpacity onPress={()=>setPage('menu')}><Text style={s.link}>عرض الكل ←</Text></TouchableOpacity>
+</View>
+<View style={s.categoryGrid}>
+{[
+{key:'فطير إسكندراني',icon:'🥙',tone:'#f5e5d1'},
+{key:'فطير شرقي',icon:'🫓',tone:'#f1dfcb'},
+{key:'فطير حلو',icon:'🍯',tone:'#f7e8c9'},
+{key:'مشلتت',icon:'🧈',tone:'#eee0ce'},
+{key:'بيتزا',icon:'🍕',tone:'#f5dfd8'}
+].map((item,index)=>{
+const found=categories.find(x=>String(x.name||'').includes(item.key)||item.key.includes(String(x.name||'')));
+return <TouchableOpacity key={item.key} style={[s.categoryTile,{backgroundColor:item.tone}]} onPress={()=>{setCategory(found?.id||'all');setPage('menu');}}>
+<Text style={s.categoryEmoji}>{item.icon}</Text><Text style={s.categoryTileTitle}>{item.key}</Text><Text style={s.categoryTileHint}>تصفح الأصناف ←</Text>
+</TouchableOpacity>;
+})}
+</View>
+<View style={s.homeSectionHead}><View><Text style={s.homeSectionTitle}>اطلب في خطوات بسيطة</Text><Text style={s.homeSectionSub}>من اختيار الصنف لحد استلام طلبك</Text></View></View>
+<View style={s.quickSteps}>
+<View style={s.quickStep}><Text style={s.quickStepIcon}>🍽️</Text><Text style={s.quickStepTitle}>اختار أكلك</Text><Text style={s.quickStepSub}>من أقسام المنيو</Text></View>
+<View style={s.quickStep}><Text style={s.quickStepIcon}>🛒</Text><Text style={s.quickStepTitle}>راجع السلة</Text><Text style={s.quickStepSub}>وتأكد من طلبك</Text></View>
+<View style={s.quickStep}><Text style={s.quickStepIcon}>🎁</Text><Text style={s.quickStepTitle}>اجمع نقاط</Text><Text style={s.quickStepSub}>واستبدل مكافآتك</Text></View>
 </View>
 
 <View style={s.infoCard}>
@@ -703,7 +727,11 @@ onPress={()=>setPage('menu')}>
 
 {page==='menu'&&
 <>
-<Text style={s.heading}>اختار اللي نفسك فيه 🥘</Text>
+<View style={s.menuIntro}>
+<Text style={s.menuEyebrow}>منيو فطيرك مشلتت</Text>
+<Text style={s.heading}>اختار أكلك المفضل 🥘</Text>
+<Text style={s.menuSub}>كل الأصناف قدامك، اختار وأضف للسلة بسهولة.</Text>
+</View>
 <TextInput style={s.searchInput} placeholder="ابحث عن فطير أو بيتزا أو مشروب..." value={searchText} onChangeText={setSearchText}/>
 <ScrollView horizontal showsHorizontalScrollIndicator={false}
 style={s.categories}>
@@ -720,7 +748,7 @@ onPress={()=>setCategory(c.id)}>
 </TouchableOpacity>
 ))}
 </ScrollView>
-<Text style={s.sectionTitle}>المنتجات</Text>
+<View style={s.productsHeading}><Text style={s.sectionTitle}>الأصناف المتاحة</Text><Text style={s.resultCount}>{visibleProducts.length} صنف</Text></View>
 {visibleProducts.length?
 visibleProducts.map(productCard):
 <Text style={s.empty}>لا توجد منتجات متاحة حاليًا.</Text>}
@@ -894,7 +922,7 @@ auth:{flexGrow:1,justifyContent:'center',padding:20},
 content:{padding:16,paddingBottom:48},
 
 
-header:{backgroundColor:'#2f1d16',paddingHorizontal:18,paddingVertical:14,flexDirection:'row',justifyContent:'space-between',alignItems:'center',borderBottomWidth:1,borderColor:'#62402d'},
+header:{backgroundColor:'#2f1d16',paddingHorizontal:18,paddingVertical:16,flexDirection:'row',justifyContent:'space-between',alignItems:'center',borderBottomWidth:1,borderColor:'#62402d',elevation:5},
 headerActions:{flexDirection:'row',alignItems:'center',gap:10},
 bellButton:{width:42,height:42,borderRadius:14,backgroundColor:'#523629',alignItems:'center',justifyContent:'center'},
 bellIcon:{fontSize:20},
@@ -906,13 +934,13 @@ pointsBox:{backgroundColor:'#d7ad70',paddingHorizontal:14,paddingVertical:7,bord
 points:{fontSize:20,color:'#3b261d',fontWeight:'bold'},
 pointsLabel:{fontSize:12,color:'#684b36'},
 
-nav:{backgroundColor:'#3b261d',maxHeight:57},
-navItem:{paddingHorizontal:15,paddingVertical:14,marginHorizontal:4,marginVertical:5,borderRadius:14,backgroundColor:'#52382b'},
-navText:{color:'#f0dfca',fontWeight:'600'},
+nav:{backgroundColor:'#3b261d',maxHeight:61,paddingVertical:3},
+navItem:{paddingHorizontal:17,paddingVertical:12,marginHorizontal:4,marginVertical:5,borderRadius:18,backgroundColor:'#52382b',borderWidth:1,borderColor:'#694b38'},
+navText:{color:'#f0dfca',fontWeight:'700',fontSize:13},
 active:{backgroundColor:'#d5a35e'},
 activeText:{color:'#2f1d16'},
 
-heroCard:{backgroundColor:'#3b241a',borderRadius:24,marginBottom:16,overflow:'hidden',minHeight:245,justifyContent:'flex-end'},
+heroCard:{backgroundColor:'#3b241a',borderRadius:25,marginBottom:20,overflow:'hidden',minHeight:255,justifyContent:'flex-end',elevation:4},
 heroImage:{position:'absolute',width:'100%',height:'100%',opacity:0.58},
 heroOverlay:{padding:23,backgroundColor:'rgba(40,23,15,0.28)',alignItems:'flex-start'},
 heroSmall:{color:'#f3d6ae',fontSize:15},
@@ -921,7 +949,7 @@ heroText:{color:'#fff1df',fontSize:14,textAlign:'left'},
 heroButton:{backgroundColor:'#d9ad6c',paddingVertical:12,paddingHorizontal:23,borderRadius:13,marginTop:17},
 heroButtonText:{color:'#302018',fontWeight:'bold',fontSize:15},
 
-infoCard:{backgroundColor:'#fff',padding:16,borderRadius:18,marginVertical:7,flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#ead9c6'},
+infoCard:{backgroundColor:'#fff',padding:17,borderRadius:20,marginVertical:8,flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#ead9c6',elevation:2},
 infoIcon:{fontSize:27,marginRight:13},
 infoTitle:{fontSize:16,fontWeight:'bold',color:'#85451f',marginBottom:4},
 infoText:{fontSize:13,color:'#65584c',marginVertical:2},
@@ -934,14 +962,32 @@ noteTitle:{fontSize:16,fontWeight:'bold',color:'#85451f',textAlign:'right',margi
 noteInput:{minHeight:100,marginTop:4,backgroundColor:'#faf8f5',borderWidth:1,borderColor:'#cdb9a5'},
 customerNoteBox:{backgroundColor:'#f8f1e9',padding:11,borderRadius:9,marginTop:10},
 
-heading:{fontSize:23,fontWeight:'bold',color:'#4b2d1e',marginVertical:13},
-sectionTitle:{fontSize:18,fontWeight:'bold',color:'#56351f',marginTop:12,marginBottom:5},
+heading:{fontSize:24,fontWeight:'900',color:'#4b2d1e',marginVertical:8},
+sectionTitle:{fontSize:19,fontWeight:'900',color:'#56351f',marginTop:12,marginBottom:5},
+homeSectionHead:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:7,marginBottom:10},
+homeSectionTitle:{fontSize:19,fontWeight:'900',color:'#4b2d1e',textAlign:'right'},
+homeSectionSub:{fontSize:12,color:'#8a7767',marginTop:3,textAlign:'right'},
+categoryGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',marginBottom:18},
+categoryTile:{width:'48.5%',minHeight:112,borderRadius:19,padding:13,marginBottom:10,justifyContent:'center',borderWidth:1,borderColor:'#ead8c4'},
+categoryEmoji:{fontSize:27,marginBottom:5,textAlign:'right'},
+categoryTileTitle:{fontSize:16,fontWeight:'900',color:'#4b2d1e',textAlign:'right'},
+categoryTileHint:{fontSize:11,color:'#87684d',marginTop:5,textAlign:'right'},
+quickSteps:{flexDirection:'row',justifyContent:'space-between',marginBottom:18},
+quickStep:{width:'31.5%',backgroundColor:'#fff',borderRadius:16,padding:10,alignItems:'center',borderWidth:1,borderColor:'#eadfd3'},
+quickStepIcon:{fontSize:23,marginBottom:5},
+quickStepTitle:{fontSize:12,fontWeight:'900',color:'#56351f'},
+quickStepSub:{fontSize:10,color:'#8a7767',marginTop:3,textAlign:'center'},
+menuIntro:{backgroundColor:'#f0e3d3',padding:15,borderRadius:18,marginBottom:12,borderWidth:1,borderColor:'#e2cbb2'},
+menuEyebrow:{fontSize:12,fontWeight:'800',color:'#a36a35',textAlign:'right'},
+menuSub:{fontSize:13,color:'#796452',textAlign:'right',marginBottom:4},
+productsHeading:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+resultCount:{fontSize:12,color:'#8c7967',backgroundColor:'#ead9c6',paddingHorizontal:10,paddingVertical:5,borderRadius:12},
 categories:{maxHeight:52,marginBottom:8},
 chip:{backgroundColor:'#ead9c6',paddingHorizontal:15,paddingVertical:11,borderRadius:20,marginRight:7},
 chipActive:{backgroundColor:'#85451f'},
 chipText:{color:'#583c28',fontWeight:'600'},
-productCard:{backgroundColor:'#fff',padding:12,marginVertical:9,borderRadius:20,borderWidth:1,borderColor:'#ead9c6',overflow:'hidden',shadowColor:'#382319',shadowOpacity:0.07,shadowRadius:9,elevation:2},
-productImage:{width:'100%',height:150,borderRadius:15,marginBottom:12},
+productCard:{backgroundColor:'#fff',padding:13,marginVertical:9,borderRadius:22,borderWidth:1,borderColor:'#ead9c6',overflow:'hidden',shadowColor:'#382319',shadowOpacity:0.09,shadowRadius:10,elevation:3},
+productImage:{width:'100%',height:178,borderRadius:17,marginBottom:13,backgroundColor:'#eadfd3'},
 productTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
 product:{fontSize:17,fontWeight:'bold',color:'#422b1c',marginBottom:7},
 productIcon:{fontSize:22},
