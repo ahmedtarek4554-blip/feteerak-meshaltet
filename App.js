@@ -132,6 +132,9 @@ if(!updated?.id)return;
 setOrders(old=>old.map(o=>o.id===updated.id?{...o,...updated}:o));
 const previous=orders.find(o=>o.id===updated.id);
 if(previous&&previous.status!==updated.status){
+const note={id:String(updated.id)+'-'+updated.status,title:'تحديث طلبك 🍽️',body:'حالة طلبك الآن: '+(STATUS[updated.status]||updated.status),created_at:new Date().toISOString(),read:false};
+setNotifications(old=>[note,...old.filter(n=>n.id!==note.id)].slice(0,50));
+setUnreadNotifications(n=>n+1);
 try{
 await Notifications.scheduleNotificationAsync({content:{title:'تحديث طلبك 🍽️',body:'حالة طلبك الآن: '+(STATUS[updated.status]||updated.status),sound:true},trigger:null});
 }catch(e){console.warn('تعذر عرض إشعار الحالة:',e?.message||e);}
@@ -204,7 +207,10 @@ const {data,error}=await db.from('orders').select('*')
 .eq('customer_id',session.user.id)
 .order('pending',{ascending:false});
 if(error)Alert.alert('الطلبات',error.message);
-else setOrders(data||[]);
+else {
+setOrders(data||[]);
+setNotifications((data||[]).map(o=>({id:String(o.id),title:'تحديث طلبك: '+(STATUS[o.status]||o.status),body:'طلبك رقم '+String(o.id).slice(0,8),created_at:o.pending||new Date().toISOString(),read:true})));
+}
 }
 
 async function loadAdminOrders(){
@@ -212,7 +218,11 @@ setBusy(true);
 const {data,error}=await db.rpc('admin_list_orders_with_note');
 setBusy(false);
 if(error)Alert.alert('الإدارة',error.message);
-else setAdminOrders(Array.isArray(data)?data:[]);
+else {
+const rows=Array.isArray(data)?data:[];
+setAdminOrders(rows);
+setNotifications(rows.map(o=>({id:String(o.order_id||o.id),title:'طلب عميل جديد / '+(STATUS[o.status]||o.status),body:'طلب رقم '+String(o.order_id||o.id).slice(0,8)+' • '+money(o.total_amount),created_at:o.order_date||new Date().toISOString(),read:true})));
+}
 }
 
 async function authenticate(){
